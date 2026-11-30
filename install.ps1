@@ -91,8 +91,11 @@ foreach ($dosya in 'panel.py', 'index.html', 'collector.ps1', 'baslat.pyw', 'pan
         Copy-Item -LiteralPath (Join-Path $kaynak $dosya) -Destination $Hedef -Force
     }
 }
-# Otomatik guncelleme ve geri yukleme her kullanici hesabiyla calissin: Users grubuna (S-1-5-32-545) Modify
-& icacls $Hedef /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
+# Otomatik guncelleme ve baslaticinin geri almasi icin SADECE kurulumu yapan kullaniciya Modify verilir (Users grubuna degil).
+# Onceki kurulumlarda verilmis Users (S-1-5-32-545) izni kaldirilir; Users ust klasorden varsayilan okuma/calistirma hakkini miras alir.
+& icacls $Hedef /remove:g '*S-1-5-32-545' 2>&1 | Out-Null
+$kurulumKullanici = "$env:USERDOMAIN\$env:USERNAME"
+& icacls $Hedef /grant "${kurulumKullanici}:(OI)(CI)M" | Out-Null
 $ayar = Join-Path $Hedef 'config.json'
 if (-not (Test-Path $ayar)) {
     Copy-Item -LiteralPath (Join-Path $kaynak 'config.example.json') -Destination $ayar

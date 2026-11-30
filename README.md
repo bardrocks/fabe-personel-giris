@@ -168,7 +168,7 @@ Listelenenler: o ay okutması olan, aktif personel (kategorisi olan ya da son 60
 
 ## Yıllık izin bakiyesi
 
-**İzinler > Bakiye** (kişi sayfasında "Yıllık izin" kartı): işe giriş tarihinden itibaren her **tamamlanan** hizmet yılı için hak eklenir: kıdem 1-4. yıl **14** gün, 5-14. yıl **20** gün, 15+ yıl **26** gün.
+**İzinler > Bakiye** (kişi sayfasında "Yıllık izin" kartı): işe giriş tarihinden itibaren her **tamamlanan** hizmet yılı için hak eklenir: kıdem 1-5. yıl (5 dahil) **14** gün, 6-14. yıl **20** gün, 15+ yıl **26** gün.
 Kullanılan: türü "Yıllık izin" olan, tarihi geçmiş tam gün izinler; saatlik yıllık izin, o günkü mesai süresine oranla kesir (1 ondalık). **Kalan = devir + hak − kullanılan.**
 Sonraki hak tarihi ve miktarı gösterilir; işe giriş tarihi yoksa "işe giriş tarihi girin" uyarısı çıkar (kişi sayfası > Düzenle).
 **Devir** sisteme geçmeden önceki kalan günlerdir; tabloda hücreden elle girilir, negatif olabilir. Yaş kuralı (18 yaş altı / 50 yaş üstü için en az 20 gün) bilinmediği için uygulanmaz; gerekirse devir alanından düzeltin.
@@ -243,3 +243,13 @@ kopya için `config.json` içine `"ek_yedek_klasoru": "C:\\Users\\KASA 1\\OneDri
 `CLAUDE.md` içindeki kesin kurallar geçerlidir: `C:\EnGoPer` altına yazılmaz; cihazda yalnızca okuma
 metotları kullanılır; `EnableDevice(false)` sadece `ReadAllGLogData` süresince; EnGoPer veya M_Serisi
 açıksa tur atlanır. Personel.DBF'den sadece KARTNO, ADI, SOYADI, SICILNO alınır.
+
+## Güvenlik notları (1.12.0)
+
+- Panel yerel ağ içindir; internete açmayın. `Host` başlığı yalnızca IP ya da `localhost` + panel portu olabilir (DNS rebinding koruması). Bilgisayar adıyla (`http://KASA1:8080`) açmak için `config.json` içine `"izinli_adlar": ["KASA1"]` ekleyin.
+- Tüm POST istekleri `Content-Type: application/json` ister (nöbet dosyası: `application/octet-stream`); `Origin` başlığı varsa `Host` ile eşleşmelidir.
+- Yedek dosyalarını yalnızca yönetici indirebilir; yedekler oturum bilgisi içermez. Oturum jetonları veritabanında sha256 olarak saklanır.
+- `C:\EnGoPerPanel` için `install.ps1` yalnızca kurulumu yapan kullanıcıya yazma izni verir (otomatik güncelleme ve başlatıcının geri alması bu kullanıcıyla çalışır). Güncelleme başka bir Windows kullanıcısından tetiklenecekse `install.ps1`'i o kullanıcıyla da çalıştırın.
+- Tek örnek: `data\panel.kilit` kilidi nedeniyle aynı veri klasörüyle ikinci panel (ya da panel çalışırken `--bir-kez`) başlamaz.
+- Personel.DBF'de ISEGTARIHI / ISTENCTAR alanları (yalnızca bu ikisi) okunur: panelde işe giriş / işten çıkış tarihi girilmemişse varsayılan olarak kullanılır; aynı KARTNO birden çok kişide ise Sistem sayfası uyarır.
+

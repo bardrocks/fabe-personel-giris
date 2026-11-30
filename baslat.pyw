@@ -187,6 +187,21 @@ def kod_geri_al(kok=None):
         return False
 
 
+UYGULA_ZAMAN_ASIMI = 420  # sn (sunucu tarafi en kotu ~400 sn)
+
+
+def guncelleme_takildi(kok=None):
+    """Son guncelleme 'bekliyor' durumunda kalmis mi (yeni kod acilmadi)? Yeni baslamis bir guncellemeyi bozmamak icin 90 sn'den eski olmali."""
+    kok = kok or KOK
+    try:
+        yol = os.path.join(kok, "data", "guncelleme.json")
+        with open(yol, encoding="utf-8") as f:
+            k = json.load(f)
+        return k.get("durum") == "bekliyor" and time.time() - os.path.getmtime(yol) > 90
+    except Exception:
+        return False
+
+
 def guncelle_dene(port):
     """Sessizce atlar: internet yok / guncel / otomatik kapali. Basarisizsa eski surume doner ve hata kutusu gosterir."""
     try:
@@ -200,7 +215,8 @@ def guncelle_dene(port):
     log_yolu = os.path.join(KOK, "data", "panel.log")
     try:
         try:
-            r = json_al(port, "/api/guncelleme/uygula", 180, {})
+            # sunucu en kotu durumda: tur kilidi 180 sn + 7 dosya x 30 sn indirme + yedek (panel.py GUNC_EN_KOTU_SN); ondan uzun bekle
+            r = json_al(port, "/api/guncelleme/uygula", UYGULA_ZAMAN_ASIMI, {})
         except Exception as e:
             bilgi.kapat()
             msg = str(e)
@@ -255,6 +271,13 @@ def main():
         else:
             paneli_baslat(port)
             ok = bekle(port, 15)
+    if not ok and guncelleme_takildi():
+        # Guncelleme sonrasi yeni kod hic acilmadi (panel ayakta degil, durum 'bekliyor'): kodu geri al ve paneli baslat
+        geri = kod_geri_al()
+        paneli_baslat(port)
+        ok = bekle(port, 15)
+        if ok:
+            hata_goster("Güncelleme tamamlanamadı, eski sürüme dönüldü%s. Log: %s" % ("" if geri else " (kod geri yüklenemedi!)", os.path.join(KOK, "data", "panel.log")))
     if not ok:
         hata_goster("Panel başlatılamadı. Log: %s. Yönetici olarak install.ps1'i tekrar çalıştırmayı deneyin."
                     % os.path.join(KOK, "data", "panel.log"))

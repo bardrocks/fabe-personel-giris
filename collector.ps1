@@ -85,6 +85,8 @@ public class FpAxHost : AxHost {
     }
 
     try {
+        # Onceki tur zaman asimiyla oldurulduyse cihaz kapali kalmis olabilir: bir kez ac (zararsiz)
+        try { $null = $ocx.EnableDevice($MachineNo, $true) } catch { }
         $adet = 0
         if ($ocx.GetDeviceStatus($MachineNo, 6, [ref]$adet)) { $sonuc.cihaz_log_sayisi = $adet }
 

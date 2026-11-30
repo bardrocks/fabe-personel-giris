@@ -3,6 +3,34 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.12.0
+Güvenlik ve sağlamlık:
+- **Yedekler yalnızca yöneticiye**: `/yedek/<ad>` ve `/api/yedekler` giriş açıkken sadece yönetici, kapalıyken yönetim şifresi (varsa) ister; Sistem sayfasındaki İndir bağlantısı şifreyi başlıkla gönderir. Yedek DB'ler oturum jetonu taşımaz
+  (`yedek_al` kopyadaki `oturum` tablosunu boşaltır; eski yedekler de ilk açılışta temizlenir). Oturum jetonları DB'de **sha256 olarak** saklanır (çerez aynı); geçişte mevcut oturumlar silinir, kullanıcılar yeniden giriş yapar.
+- **CSRF / DNS rebinding**: tüm POST'larda `Content-Type: application/json` zorunlu (nöbet dosyası önizlemesi `application/octet-stream`), değilse 415; `Origin` varsa `Host` ile aynı olmalı, değilse 403; `Host` yalnızca IP ya da `localhost` ve panel portu olabilir
+  (bilgisayar adıyla erişim için `config.json` > `izinli_adlar`), değilse 403. Aynı makineden gelen güncelleme POST'u (eski başlatıcılar) Content-Type kuralından muaftır.
+- `/api/topla` yetki ister (giriş açıkken yönetici, kapalıyken yönetim şifresi); `/api/guncelleme?yeni=1` uzak kontrolü en fazla 60 sn'de bir yapar.
+- `install.ps1`: `C:\EnGoPerPanel` için Users grubuna Modify **verilmez**; yalnızca kurulumu yapan kullanıcıya verilir, eski kurulumlardaki Users izni kaldırılır.
+- HTTP: bağlantı zaman aşımı 30 sn (slowloris), geçersiz `Content-Length` 400, bozuk gövde/eksik alan/aşırı değer 400 (500 değil), en fazla 1 yıllık aralık (rapor, ham, personel, detay, karşılaştırma, izin, nöbet, dışa aktarma), yıl 2000-2100, kart no en çok 10^9.
+- **Tek örnek**: Windows'ta `allow_reuse_address` kapalı (aynı porta ikinci süreç bağlanamaz); ayrıca `data\panel.kilit` dosya kilidi (ikinci panel / `--bir-kez` "zaten çalışıyor" deyip çıkar; `--yeniden-baslatma` kilidi 30 sn bekler). Cihaz tek bağlantı kabul ettiği için iki toplayıcı aynı anda çalışmaz.
+Kimlik / eşleştirme:
+- **Personel.DBF yenileme**: KARTNO yalnızca `[0-9]{1,9}`; bozuk satır (ör. `²`) tüm yenilemeyi durdurmaz; yenileme hatası toplama turunu engellemez. 255 karakterden uzun DBF alanları doğru okunur.
+- **Aynı KARTNO birden çok kişide**: İSTENCTAR (işten çıkış) boş olan tercih edilir, hepsi boşsa DBF'deki son satır; Sistem sayfasında "EnGoPer'de aynı kart numarası birden çok kişide" uyarısı.
+- **ISEGTARIHI / ISTENCTAR** (yalnızca bu iki alan) panelde işe giriş / işten çıkış boşsa varsayılan olur; panelde girilen değer önceliklidir. İşten ayrılanlar otomatik aktif listesinden düşer, işe giriş tarihleri izin bakiyesi kıdemini besler.
+- `collector.ps1`: OpenCommPort'tan sonra bir kez `EnableDevice(true)` (önceki tur zaman aşımıyla öldürüldüyse cihaz kapalı kalmasın).
+Hesaplama:
+- **Veri günü** = o gün okutma VAR ya da en az bir başarılı (OK) okuma turu VAR: nöbet, istatistik, puantaj, kişi takvimi ve geçmiş/bugün ekranları aynı kararı verir (tur kaydı yoksa eski davranış).
+- Puantaj "G"/gelmedi, işe giriş ya da ilk okutma öncesi günleri saymaz; tam gün izinli ama okutması olan gün **X** (izin toplamına girmez).
+- Rapor "Gelmeyen günleri de göster" dönem içinde ayrılanları da kapsar; uzun süre okutmama uyarısı son izin gününü de sayar (izinli kişi uyarılmaz); Bugün/geçmiş gün izinli listesi ve Telegram özetleri silinmiş/ayrılmış kişileri dışlar.
+- **Yıllık izin hakkı** İş Kanunu m.53'e göre: 1-5 yıl (5 dahil) 14, 5'ten fazla 15'ten az 20, 15 ve üzeri 26 gün. Mesaiyi tamamen kapsayan saatlik izin tam gün izinli sayılır.
+- Personel sayfası çalışma süresi mola düşülmüş net süredir (puantajla aynı). Kademe tamamlama: giriş ya da çıkış tek başına verilirse eksik alan alt kademeden (kategori → genel) alınır; kayıtta giriş-çıkış (ve cumartesi çifti) birlikte girilmelidir.
+- Telegram akşam özeti: "İçeride" olanlar yalnızca mesai bitişi + erken tolerans geçtiyse çıkış okutmayan sayılır. `ayikla`: tam eşik (3 dk) aynı okutma. Nöbet sayfası ayrılmış/silinmiş nöbetçiyi saymaz.
+Arayüz:
+- Hızlı arama Enter'ı bayat listeyi açmaz; kişi sayfası / Bugün / düzeltme penceresi geç gelen yanıtla ezilmez; toplu kategori ataması yalnızca görünen seçili kişilere uygulanır ("N kişi seçildi (M gizli, uygulanmaz)");
+  kategori tablosu ile uzun-okutmama düğmeleri artık aynı `data-k` özniteliğini paylaşmaz.
+Başlatıcı:
+- `baslat.pyw`: panel ayağa kalkmıyorsa ve son güncelleme 90 sn'den uzun süredir "bekliyor"da kaldıysa kodu geri alıp paneli başlatır. Güncelleme çağrısı zaman aşımı 420 sn (sunucu en kötü ~400 sn: tur kilidi 180 + 7 indirme x 30 + yedek); sunucu senkron çalışmaya devam eder.
+
 ## 1.11.1
 - **Gelinmeyen günler artık görünür**: kişi sayfasındaki *Günlük kayıtlar* dönemdeki her gün için satır içerir (en yeni üstte): okutmasız beklenen geçmiş günler **GELMEDİ** (nöbet cumartesisi **NÖBETE GELMEDİ**; [İzin gir] ve [Düzelt] düğmeleriyle),
   tam gün izinli günler **İZİNLİ**, mağaza kapalı günler **KAPALI**. Beklenmeyen günler (Pazar, çalışmadığı gün, nöbetsiz cumartesi, işe giriş öncesi/çıkış sonrası) ve sistemde hiç verisi olmayan günler satır olmaz.

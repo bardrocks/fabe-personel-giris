@@ -32,11 +32,12 @@ import zipfile
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
+import ipaddress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.11.1"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.12.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -73,6 +74,8 @@ VARSAYILAN = {
     "ek_yedek_klasoru": "",
     "gunluk_yedek_sayisi": 30,
     # Otomatik guncelleme (GitHub raw): dal ileride "main" olacak; taban sahte sunucuya yonlendirilebilir (test)
+    # Host basligi: sadece IP ve localhost kabul edilir (DNS rebinding korumasi). Bilgisayar adiyla erisim icin burada listeleyin: ["KASA1"]
+    "izinli_adlar": [],
     "guncelleme_dali": "claude/stoic-cori-vz2i9g",
     "guncelleme_taban": "https://raw.githubusercontent.com/bardrocks/fabe-personel-giris",
     # Dalin son commit SHA'sini verir ({dal} oldugu gibi, "/" ile yerlestirilir). Dosyalar <taban>/<sha>/<dosya> adresinden
@@ -141,8 +144,8 @@ def katla(s):
 
 
 # ----------------------------------------------------------------- DBF (salt okuma)
-def dbf_oku(yol, alanlar):
-    """dBase dosyasini tek seferde belleğe okur; yalnizca istenen alanlari cozer."""
+def dbf_oku(yol, alanlar, istege_bagli=()):
+    """dBase dosyasini tek seferde belleğe okur; yalnizca istenen alanlari cozer. istege_bagli alanlar yoksa bos metin olur."""
     # Python open() Windows'ta paylasimli (deny-none) acar; yazma yok.
     with open(yol, "rb") as f:
         veri = f.read()
@@ -152,6 +155,8 @@ def dbf_oku(yol, alanlar):
     while pos < hl and veri[pos] != 0x0D:
         ad = veri[pos:pos + 11].split(b"\0")[0].decode("ascii", "replace").upper()
         uz = veri[pos + 16]
+        if veri[pos + 11:pos + 12] == b"C":
+            uz += veri[pos + 17] << 8  # 255'ten uzun karakter alanlari (Clipper/FoxPro): uzunluk 2 bayt
         tanim[ad] = (off, uz)
         off += uz
         pos += 32
@@ -162,7 +167,7 @@ def dbf_oku(yol, alanlar):
         r = veri[hl + i * rl: hl + (i + 1) * rl]
         if len(r) < rl or r[0] == 0x2A:
             continue
-        yield {a: r[tanim[a][0]:tanim[a][0] + tanim[a][1]].decode("cp1254", "replace").strip() for a in alanlar}
+        yield {a: (r[tanim[a][0]:tanim[a][0] + tanim[a][1]].decode("cp1254", "replace").strip() if a in tanim else "") for a in tuple(alanlar) + tuple(istege_bagli)}
 
 
 # ----------------------------------------------------------------- veritabani
@@ -212,6 +217,7 @@ YENI_SUTUNLAR = (
     ("personel_ayar", "izin_devir REAL"),
     ("personel_ayar", "gorunen_ad TEXT"), ("personel_ayar", "silindi INTEGER DEFAULT 0"), ("personel", "kaynak TEXT"),
     ("personel_ayar", "uyari_erteleme TEXT"),
+    ("personel", "dbf_ise TEXT"), ("personel", "dbf_isten TEXT"),
 )
 
 
@@ -240,6 +246,15 @@ def db_hazirla():
             if sutun.split()[0] not in mevcut:
                 con.execute(f"ALTER TABLE {tablo} ADD COLUMN {sutun}")
         con.execute("UPDATE personel SET kaynak='dbf' WHERE kaynak IS NULL")  # simdiye kadarki personel EnGoPer'den gelir
+        if not con.execute("SELECT 1 FROM ayar WHERE anahtar='oturum_hash'").fetchone():
+            # 1.12.0: oturum jetonlari artik sha256 olarak saklanir; eski (duz) jetonlar gecersiz, kullanicilar yeniden giris yapar
+            con.execute("DELETE FROM oturum")
+            con.execute("INSERT INTO ayar(anahtar,deger) VALUES('oturum_hash','1')")
+            yeni_gecis = True
+        else:
+            yeni_gecis = False
+    if yeni_gecis:
+        yedeklerde_oturum_temizle()
 
 
 # ----------------------------------------------------------------- yedekleme
@@ -251,6 +266,30 @@ def yedek_klasoru():
     yol = os.path.join(CFG["veri_klasoru"], "yedekler")
     os.makedirs(yol, exist_ok=True)
     return yol
+
+
+def _oturum_bosalt(yol):
+    k = sqlite3.connect(yol, isolation_level=None, timeout=30)
+    try:
+        k.execute("DELETE FROM oturum")
+        k.execute("VACUUM")
+    finally:
+        k.close()
+
+
+def yedeklerde_oturum_temizle():
+    """Eski yedek dosyalari oturum jetonu icerebilir: bir kerelik temizlik (en iyi caba)."""
+    klasorler = [yedek_klasoru()] + ([CFG["ek_yedek_klasoru"]] if CFG.get("ek_yedek_klasoru") else [])
+    for kl in klasorler:
+        try:
+            for ad in os.listdir(kl):
+                if _YEDEK_RE.match(ad):
+                    try:
+                        _oturum_bosalt(os.path.join(kl, ad))
+                    except Exception as e:
+                        log.warning("Yedekten oturum temizlenemedi (%s): %s", ad, e)
+        except OSError:
+            pass
 
 
 def yedek_al(neden):
@@ -267,6 +306,10 @@ def yedek_al(neden):
         finally:
             kopya.close()
             kaynak.close()
+        try:
+            _oturum_bosalt(hedef)  # yedek oturum jetonu tasimasin (indirilen yedekle oturum calinamaz)
+        except Exception as e:
+            log.warning("Yedekte oturum tablosu bosaltilamadi: %s", e)
         ek = CFG.get("ek_yedek_klasoru")
         if ek:
             try:
@@ -373,29 +416,73 @@ def okutma_ekle(kayitlar, kaynak):
 _personel_mtime = None
 
 
+_KARTNO_RE = re.compile(r"[0-9]{1,9}")
+_kart_cakisma = []  # [{"kartno": "0009", "kisiler": ["UMUT ...", "X ..."]}] - EnGoPer'de ayni kart numarasi birden cok kisiye verilmis
+
+
+def dbf_tarih(v):
+    """EnGoPer DBF tarihi (D tipi YYYYMMDD; ayrica YYYY-AA-GG, GG.AA.YYYY, GG/AA/YYYY) -> 'YYYY-AA-GG' ya da None (bos/gecersiz)."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    for bicim in ("%Y%m%d", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%Y/%m/%d", "%d%m%Y"):
+        try:
+            d = dt.datetime.strptime(v, bicim).date()
+        except ValueError:
+            continue
+        if 1950 <= d.year <= 2100:
+            return d.isoformat()
+    return None
+
+
 def personel_yenile(zorla=False):
-    global _personel_mtime
+    """Personel.DBF -> personel tablosu (salt okuma). Bozuk satir yenilemeyi durdurmaz. Ayni KARTNO birden cok kisideyse
+    ISTENCTAR'i (isten cikis) bos olan tercih edilir, ikisi de bossa DBF'deki son satir; uyari Sistem sayfasinda gosterilir."""
+    global _personel_mtime, _kart_cakisma
     yol = CFG["personel_dbf"]
     try:
         mt = os.path.getmtime(yol)
         if not zorla and mt == _personel_mtime:
             return
-        satirlar = list(dbf_oku(yol, ["KARTNO", "ADI", "SOYADI", "SICILNO"]))
+        satirlar = list(dbf_oku(yol, ["KARTNO", "ADI", "SOYADI", "SICILNO"], ("ISEGTARIHI", "ISTENCTAR")))
     except Exception as e:
         log.warning("Personel.DBF okunamadi: %s", e)
         return
-    ek, n = zstr(simdi()), 0
-    with db() as con:
-        for s in satirlar:
-            if not s["KARTNO"].isdigit():
+    ek = zstr(simdi())
+    gruplar = {}
+    for sat in satirlar:
+        try:
+            kn = str(sat.get("KARTNO") or "")
+            if not _KARTNO_RE.fullmatch(kn):
                 continue
-            # personel_ayar'daki gorunen_ad / silindi bu tabloda degil: DBF yenilemesi onlari ezmez.
-            # DBF'de olmayan (elle eklenen) kisiler silinmez: sadece DBF'dekiler upsert edilir.
-            con.execute("INSERT INTO personel(kisi_no,kartno,adi,soyadi,sicilno,guncelleme,kaynak) VALUES(?,?,?,?,?,?,'dbf') "
-                        "ON CONFLICT(kisi_no) DO UPDATE SET kartno=excluded.kartno, adi=excluded.adi, "
-                        "soyadi=excluded.soyadi, sicilno=excluded.sicilno, guncelleme=excluded.guncelleme, kaynak='dbf'",
-                        (int(s["KARTNO"]), s["KARTNO"], s["ADI"], s["SOYADI"], s["SICILNO"], ek))
-            n += 1
+            gruplar.setdefault(int(kn), []).append(sat)
+        except Exception:
+            log.warning("Personel.DBF satiri atlandi: %r", sat)
+    cakisma, n = [], 0
+    with db() as con:
+        for no, liste in sorted(gruplar.items()):
+            try:
+                secilen = liste[-1]
+                if len(liste) > 1:
+                    cakisma.append({"kartno": liste[-1]["KARTNO"], "kisiler": [f'{x["ADI"]} {x["SOYADI"]}'.strip() for x in liste]})
+                    acik = [x for x in liste if not dbf_tarih(x.get("ISTENCTAR"))]
+                    if acik:
+                        secilen = acik[-1]
+                # personel_ayar'daki gorunen_ad / silindi bu tabloda degil: DBF yenilemesi onlari ezmez.
+                # DBF'de olmayan (elle eklenen) kisiler silinmez: sadece DBF'dekiler upsert edilir.
+                con.execute("INSERT INTO personel(kisi_no,kartno,adi,soyadi,sicilno,guncelleme,kaynak,dbf_ise,dbf_isten) VALUES(?,?,?,?,?,?,'dbf',?,?) "
+                            "ON CONFLICT(kisi_no) DO UPDATE SET kartno=excluded.kartno, adi=excluded.adi, "
+                            "soyadi=excluded.soyadi, sicilno=excluded.sicilno, guncelleme=excluded.guncelleme, kaynak='dbf', "
+                            "dbf_ise=excluded.dbf_ise, dbf_isten=excluded.dbf_isten",
+                            (no, secilen["KARTNO"], secilen["ADI"], secilen["SOYADI"], secilen["SICILNO"], ek,
+                             dbf_tarih(secilen.get("ISEGTARIHI")), dbf_tarih(secilen.get("ISTENCTAR"))))
+                n += 1
+            except Exception:
+                log.exception("Personel satiri yenilenemedi (kart %s); diger satirlar surdurulur", no)
+    if cakisma != _kart_cakisma and cakisma:
+        for c in cakisma:
+            log.warning("EnGoPer'de ayni kart numarasi birden cok kisiye verilmis: %s (%s)", c["kartno"], ", ".join(c["kisiler"]))
+    _kart_cakisma = cakisma
     _personel_mtime = mt
     log.info("Personel yenilendi: %d kayit", n)
 
@@ -517,8 +604,11 @@ class Toplayici:
         while True:
             try:
                 if time.time() - son_personel > CFG["personel_yenileme_sn"]:
-                    personel_yenile()
                     son_personel = time.time()
+                    personel_yenile()
+            except Exception:
+                log.exception("Personel yenileme hatasi (devam ediliyor)")
+            try:
                 self.tur()
             except Exception:
                 log.exception("Dongu hatasi (devam ediliyor)")
@@ -549,7 +639,7 @@ def ayikla(zamanlar):
     out = []
     for z in zamanlar:
         t = dt.datetime.strptime(z, "%Y-%m-%d %H:%M")
-        if not out or (t - out[-1]).total_seconds() >= esik * 60:
+        if not out or (t - out[-1]).total_seconds() > esik * 60:  # tam esik dakika = ayni okutma
             out.append(t)
     return out
 
@@ -686,6 +776,13 @@ class MesaiCozucu:
         self.genel = genel_ayar(con)
         self.kat = {r["id"]: dict(r) for r in con.execute("SELECT * FROM kategori")}
         self.per = {r["kisi_no"]: dict(r) for r in con.execute("SELECT * FROM personel_ayar")}
+        # EnGoPer'deki ise giris / isten cikis tarihi: panelde girilmemisse varsayilan (panelde girilen deger onceliklidir)
+        for r in con.execute("SELECT kisi_no, dbf_ise, dbf_isten FROM personel WHERE dbf_ise IS NOT NULL OR dbf_isten IS NOT NULL"):
+            pa = self.per.setdefault(r["kisi_no"], {"kisi_no": r["kisi_no"]})
+            if not pa.get("ise_giris") and r["dbf_ise"]:
+                pa["ise_giris"] = r["dbf_ise"]
+            if not pa.get("isten_cikis") and r["dbf_isten"]:
+                pa["isten_cikis"] = r["dbf_isten"]
         # Kapali ozellik hesaplari etkilemez: izinler yok sayilir.
         self.izinler = ({(r["kisi_no"], r["tarih"]): dict(r) for r in con.execute("SELECT * FROM izin")}
                         if self.oz["izin"] else {})
@@ -696,8 +793,16 @@ class MesaiCozucu:
         return self.izinler.get((k, gun if isinstance(gun, str) else gun.isoformat()))
 
     def tam_izinli(self, k, gun):
+        """Tam gun izin; ya da mesaiyi bastan sona kapsayan saatlik izin (tam gun izinli gibi davranir)."""
         iz = self.izin(k, gun)
-        return bool(iz and not iz["bas_saat"])
+        if not iz:
+            return False
+        if not iz["bas_saat"]:
+            return True
+        if not iz["bit_saat"]:
+            return False
+        mg, mcik, _ = self.al(k, _tarih(gun))
+        return bool(mcik and dk(mcik) > dk(mg) and dk(iz["bas_saat"]) <= dk(mg) and dk(iz["bit_saat"]) >= dk(mcik))
 
     def kapali_mi(self, gun):
         """Magaza kapali gun mu? -> aciklama ya da None"""
@@ -708,7 +813,7 @@ class MesaiCozucu:
         gun = _tarih(gun)
         g, c, kaynak = self.al(k, gun)
         iz = self.izin(k, gun)
-        if iz and iz["bas_saat"] and iz["bit_saat"]:
+        if iz and iz["bas_saat"] and iz["bit_saat"] and not self.tam_izinli(k, gun):
             bs, bt = dk(iz["bas_saat"]), dk(iz["bit_saat"])
             if bs <= dk(g) < bt:
                 g = iz["bit_saat"]
@@ -751,16 +856,29 @@ class MesaiCozucu:
         return bool(wd == 5 and nobetli and self.oz["nobet"])
 
     def al(self, k, gun):
-        """-> (giris, cikis, kaynak). cikis bos olabilir."""
+        """-> (giris, cikis, kaynak). Giris ve cikis AYRI cozulur: ilk dolu kademe (ozel > kategori > genel) kazanir; bir kademede
+        sadece giris ya da sadece cikis varsa eksik alan alt kademeden tamamlanir. cikis bos olabilir."""
         cts = gun.weekday() == 5
         pa = self.per.get(k) or {}
         kat = self.kat.get(pa.get("kategori_id")) or {}
-        for kaynak, d in (("Özel", pa), (kat.get("ad", ""), kat), ("Genel", self.genel)):
+        kademeler = (("Özel", pa), (kat.get("ad", ""), kat), ("Genel", self.genel))
+        giris, kaynak = None, "Genel"
+        for ad, d in kademeler:
             if cts and d.get("cts_giris"):
-                return d["cts_giris"], d.get("cts_cikis") or d.get("cikis") or "", kaynak
+                giris, kaynak = d["cts_giris"], ad
+                break
             if d.get("giris"):
-                return d["giris"], d.get("cikis") or "", kaynak
-        return "09:00", "", "Genel"
+                giris, kaynak = d["giris"], ad
+                break
+        if giris is None:
+            return "09:00", "", "Genel"
+        cikis = ""
+        for ad, d in kademeler:
+            c = (d.get("cts_cikis") or d.get("cikis")) if cts and d.get("cts_giris") else d.get("cikis")
+            if c:
+                cikis = c
+                break
+        return giris, cikis, kaynak
 
 
 IZIN_TURLERI = ["Yıllık izin", "Raporlu", "Mazeret", "Ücretsiz", "Diğer"]
@@ -869,7 +987,7 @@ def gunluk_rapor(bas, bit, kisi=None, durum_filtre=None, gelmeyen=False):
         if gelmeyen:
             ek = {"veri": _veri_gunleri(con, bas, bit),
                   "ilk": {r[0]: r[1][:10] for r in con.execute("SELECT kisi_no, MIN(zaman) FROM okutma WHERE gizli=0 GROUP BY kisi_no")},
-                  "nobet": {}, "kisiler": [int(kisi)] if kisi else sorted(k for k in aktif_kisiler(con, mc, per) if k in per)}
+                  "nobet": {}, "kisiler": [int(kisi)] if kisi else sorted(k for k in (aktif_kisiler(con, mc, per, gun=bas) | aktif_kisiler(con, mc, per, gun=bit)) if k in per)}
             if mc.oz["nobet"]:
                 for r in con.execute("SELECT tarih, kisi_no FROM nobet WHERE tarih >= ? AND tarih <= ?", (bas, bit)):
                     ek["nobet"].setdefault(r[1], set()).add(r[0])
@@ -891,7 +1009,8 @@ def gunluk_rapor(bas, bit, kisi=None, durum_filtre=None, gelmeyen=False):
         p = per.get(k)
         o.update({"tarih": g, "kisi_no": k, "ad": ad_soyad(p, k), "sicil": p["sicilno"] if p else "",
                   "kategori": mc.kategori_adi(k), "izin": izin_yazi(mc.izin(k, gun)),
-                  "duzeltildi": (k, g) in duzeltilen, "silindi": bool(p and p["silindi"]), "kart": kart_no(p, k), "kapali": mc.kapali_mi(gun) or ""})
+                  "duzeltildi": (k, g) in duzeltilen, "silindi": bool(p and p["silindi"]), "kart": kart_no(p, k), "kapali": mc.kapali_mi(gun) or "",
+                  "calisan": mc.istihdamda(k, gun)})
         # tam gun izinli ya da magaza kapali gun: okutsa da geç/erken/çıkış yok sayilmaz (normal calismis sayilir)
         if mc.tam_izinli(k, gun) or mc.kapali_mi(gun):
             o["gec_dk"] = o["erken_dk"] = 0
@@ -954,7 +1073,7 @@ def durum_bilgisi():
         fark = (simdi() - dt.datetime.strptime(son_ok[0]["zaman"], "%Y-%m-%d %H:%M:%S")).total_seconds()
         if fark > CFG["toplama_aralik_sn"] * 3 + 60:
             uyari = f"Son başarılı okuma {int(fark // 60)} dk önce."
-    return {"simdi": simdi().strftime("%Y-%m-%d %H:%M:%S"), "toplam_okutma": toplam, "personel": per,
+    return {"simdi": simdi().strftime("%Y-%m-%d %H:%M:%S"), "toplam_okutma": toplam, "personel": per, "kart_cakisma": list(_kart_cakisma),
             "ilk_kayit": ilk_son[0], "son_kayit": ilk_son[1], "son_tur": son[0] if son else None,
             "son_basarili_tur": son_ok[0] if son_ok else None, "uyari": uyari,
             "turlar": son_turlar(30), "surum": SURUM, "aralik_sn": CFG["toplama_aralik_sn"],
@@ -1004,6 +1123,10 @@ def uzun_okutmayanlar(erteleme_dahil=False):
         akt = aktif_kisiler(con, mc, per)
         son = son_okutmalar(con)
     esik = mc.genel["uzun_okutmama_gun"]
+    izin_son = {}  # kisi -> bugune kadarki son TAM GUN izin gunu (izinli kisi "okutmuyor" sayilmaz)
+    for (ik, it), iz in mc.izinler.items():
+        if it <= iso and mc.tam_izinli(ik, it) and it > izin_son.get(ik, ""):
+            izin_son[ik] = it
     out = []
     for k in akt:
         if k not in per:
@@ -1012,21 +1135,27 @@ def uzun_okutmayanlar(erteleme_dahil=False):
         ise = pa.get("ise_giris") or ""
         if ise and ise > iso:
             continue  # henuz ise baslamamis
+        if mc.tam_izinli(k, iso):
+            continue  # bugun tam gun izinli
         z = son.get(k)
+        isz = izin_son.get(k, "")
         if z:
-            gun = (bugun - dt.date.fromisoformat(z[:10])).days
+            ref = max(z[:10], isz)
+            gun = (bugun - dt.date.fromisoformat(ref)).days
             if gun < esik:
                 continue
         else:
             gun = None
             if ise and (bugun - dt.date.fromisoformat(ise)).days < esik:
                 continue  # yeni ise baslamis, henuz okutmamis olabilir
+            if isz and (bugun - dt.date.fromisoformat(isz)).days < esik:
+                continue  # yakin zamanda izinliydi
         ert = pa.get("uyari_erteleme") or ""
         if ert > iso and not erteleme_dahil:
             continue
         out.append({"kisi_no": k, "kart": kart_no(per.get(k), k), "ad": ad_soyad(per.get(k), k), "kategori": mc.kategori_adi(k),
                     "son_okutma": z[:10] if z else "", "gun": gun, "hic": gun is None, "ertelendi": ert if ert > iso else "",
-                    "esik": esik})
+                    "esik": esik, "izin_son": isz if isz and (not z or isz > z[:10]) else ""})
     out.sort(key=lambda x: (x["gun"] is not None, -(x["gun"] or 0), x["ad"]))
     return out
 
@@ -1039,6 +1168,8 @@ def gun_tarihi(tarih):
         d = dt.date.fromisoformat(str(tarih))
     except ValueError:
         raise ValueError("Tarih YYYY-AA-GG biçiminde olmalı")
+    if d.year < 2000:
+        raise ValueError("Yıl 2000-2100 arasında olmalı")
     if d > simdi().date():
         raise ValueError("Gelecek bir gün seçilemez")
     return d
@@ -1066,7 +1197,8 @@ def gecmis_gun_ozeti(gd):
             izinli = [dict(kisi_no=r["kisi_no"], kart=kart_no(per.get(r["kisi_no"]), r["kisi_no"]), kategori=mc.kategori_adi(r["kisi_no"]),
                            ad=ad_soyad(per.get(r["kisi_no"]), r["kisi_no"]), izin=izin_yazi(dict(r)),
                            aciklama=r["aciklama"] or "", geldi=r["kisi_no"] in gelen)
-                      for r in con.execute("SELECT * FROM izin WHERE tarih=?", (g,))]
+                      for r in con.execute("SELECT * FROM izin WHERE tarih=?", (g,))
+                      if r["kisi_no"] in per and mc.istihdamda(r["kisi_no"], gd)]
     aday = {k for k in akt if (mc.per.get(k) or {}).get("kategori_id") in mc.kat or k in yakin} | nobetliler
     esik = mc.genel["uzun_okutmama_gun"]
     gelmeyen, izinli_satir = [], []
@@ -1131,7 +1263,8 @@ def bugun_ozeti(tarih=None):
             izinli = [dict(kisi_no=r["kisi_no"], kart=kart_no(per.get(r["kisi_no"]), r["kisi_no"]), kategori=mc.kategori_adi(r["kisi_no"]),
                            ad=ad_soyad(per.get(r["kisi_no"]), r["kisi_no"]), izin=izin_yazi(dict(r)),
                            aciklama=r["aciklama"] or "", geldi=r["kisi_no"] in gelen)
-                      for r in con.execute("SELECT * FROM izin WHERE tarih=?", (g,))]
+                      for r in con.execute("SELECT * FROM izin WHERE tarih=?", (g,))
+                      if r["kisi_no"] in per and mc.istihdamda(r["kisi_no"], bugun)]  # silinmis / isten ayrilmis kisi izinli sayilmaz
         kapali = mc.kapali_mi(bugun)
     simdi_dk = an.hour * 60 + an.minute
     for k in aktif | nobetliler:
@@ -1157,10 +1290,18 @@ def bugun_ozeti(tarih=None):
 
 # ----------------------------------------------------------------- personel bazli ozet
 def _veri_gunleri(con, bas, bit):
-    """Aralikta sistemde verisi olan (o gun en az bir kisi okutmus) gunler."""
-    return {r[0] for r in con.execute(
+    """'Veri gunu': o gun en az bir kisi okutmus VEYA cihazdan en az bir basarili (durum='OK') okuma turu yapilmis
+    (kimse okutmasa da cihaz okundu: nobetci/beklenen kisi gelmemis sayilabilir). Eski kurulumlarda tur_log yoksa sadece okutmalar."""
+    r = {x[0] for x in con.execute(
         "SELECT DISTINCT substr(zaman,1,10) FROM okutma WHERE gizli=0 AND zaman >= ? AND zaman <= ?",
         (bas + " 00:00", bit + " 23:59"))}
+    try:
+        r |= {x[0] for x in con.execute(
+            "SELECT DISTINCT substr(zaman,1,10) FROM tur_log WHERE durum='OK' AND zaman >= ? AND zaman <= ?",
+            (bas + " 00:00:00", bit + " 23:59:59"))}
+    except sqlite3.OperationalError:
+        pass
+    return r
 
 
 def _beklenen_gunler(mc, k, veri_gunleri):
@@ -1172,7 +1313,7 @@ def _beklenen_gunler(mc, k, veri_gunleri):
 
 def _istatistik(satirlar, beklenen, ilk_gun, nobet_gunleri, veri_gunleri, izinler=(), mc=None, kisi=None):
     gelinen = {s["tarih"] for s in satirlar}
-    tam_izin = {iz["tarih"] for iz in izinler if not iz["bas_saat"]}
+    tam_izin = {iz["tarih"] for iz in izinler if not iz["bas_saat"] or (mc is not None and mc.tam_izinli(kisi, iz["tarih"]))}
     bekl = {g for g in beklenen if g >= ilk_gun}
     nobet_gunleri = list(nobet_gunleri)
     # Nobet gunu olan tarihler nobet_gelmedi'de sayilir; ayni gun iki kez "gelmedi" yazilmaz
@@ -1183,7 +1324,8 @@ def _istatistik(satirlar, beklenen, ilk_gun, nobet_gunleri, veri_gunleri, izinle
                            and (mc is None or mc.beklenen_gun_mu(kisi, g, True)))
     girisler = [dk(s["giris"]) for s in satirlar if s["giris"]]
     ort = sum(girisler) // len(girisler) if girisler else None
-    calisma = sum(s["sure_dk"] for s in satirlar)
+    mola = mc.genel["mola_dk"] if mc is not None else 0
+    calisma = sum(calisma_dakika(s, mola) for s in satirlar)  # mola dusulmus net sure (puantajla ayni)
     return {"gun": len(gelinen), "gec": sum(1 for s in satirlar if s["gec_dk"]),
             "gec_dk": sum(s["gec_dk"] for s in satirlar),
             "erken": sum(1 for s in satirlar if s["erken_dk"]), "erken_dk": sum(s["erken_dk"] for s in satirlar),
@@ -1194,7 +1336,7 @@ def _istatistik(satirlar, beklenen, ilk_gun, nobet_gunleri, veri_gunleri, izinle
             "ort_giris": f"{ort // 60:02d}:{ort % 60:02d}" if ort is not None else "",
             "calisma_dk": calisma, "calisma": sure_yaz(calisma) or "0 dakika",
             "hatali": sum(1 for s in satirlar if s["gec_dk"] or s["erken_dk"] or s["durum"] in ("ÇIKIŞ YOK", "GİRİŞ YOK")),
-            "izinli_gun": len(tam_izin), "saatlik_izin": sum(1 for iz in izinler if iz["bas_saat"])}
+            "izinli_gun": len(tam_izin - gelinen), "saatlik_izin": sum(1 for iz in izinler if iz["bas_saat"] and iz["tarih"] not in tam_izin), "mola_dk": mola}
 
 
 def personel_ozeti(bas, bit, kisi=None):
@@ -2075,6 +2217,7 @@ def nobet_durumu(bas, bit):
         if not plan:
             return []
         gunler = sorted({r["tarih"] for r in plan})
+        veri = _veri_gunleri(con, gunler[0], gunler[-1])
         okut = {}
         for r in con.execute("SELECT kisi_no, zaman FROM okutma WHERE gizli=0 AND zaman >= ? AND zaman <= ? ORDER BY zaman",
                              (gunler[0] + " 00:00", gunler[-1] + " 23:59")):
@@ -2089,6 +2232,8 @@ def nobet_durumu(bas, bit):
         gun_okut = okut.get(g, {})
         satirlar = []
         for k in planli[g]:
+            if not mc.istihdamda(k, gun):
+                continue  # silinmis / isten ayrilmis ya da ise girmemis nobetci sayilmaz
             mesai = mc.mesai(k, gun)
             bas_dk = dk(mesai[0]) + mc.genel["gec_tolerans_dk"]
             s = {"kisi_no": k, "kart": kart_no(per.get(k), k), "ad": ad_soyad(per.get(k), k), "giris": "", "cikis": "", "gec_dk": 0,
@@ -2105,8 +2250,8 @@ def nobet_durumu(bas, bit):
                 s["durum"] = "PLANLI"
             elif gun == bugun and an.hour * 60 + an.minute <= bas_dk:
                 s["durum"] = "BEKLENİYOR"
-            elif not gun_okut:
-                s["durum"] = "VERİ YOK"  # o gun kimseden okutma yok: cihaz/okuma sorunu olabilir
+            elif gun != bugun and g not in veri:
+                s["durum"] = "VERİ YOK"  # o gun cihazdan hic basarili okuma ve okutma yok: okuma sorunu olabilir
             else:
                 s["durum"] = "GELMEDİ"
             satirlar.append(s)
@@ -2185,9 +2330,15 @@ def ayar_genel_kaydet(js):
         if not gl:
             raise ValueError("En az bir çalışma günü seçin")
         deger["calisma_gunleri"] = gun_yaz(gl)
+    saat_cifti_kontrol(deger["cts_giris"], deger["cts_cikis"], "Cumartesi ")
     with db() as con:
         con.executemany("INSERT INTO ayar(anahtar,deger) VALUES(?,?) ON CONFLICT(anahtar) DO UPDATE SET deger=excluded.deger",
                         [(a, d or "") for a, d in deger.items()])
+
+
+def saat_cifti_kontrol(giris, cikis, ad=""):
+    if bool(giris) != bool(cikis):
+        raise ValueError(f"{ad}giriş ve çıkış saatleri birlikte girilmeli (ya da ikisi de boş bırakılmalı)")
 
 
 def ayar_kategori_kaydet(js):
@@ -2195,6 +2346,8 @@ def ayar_kategori_kaydet(js):
     if not ad:
         raise ValueError("Kategori adı boş olamaz")
     saat = [saat_temiz(js.get(a)) for a in SAAT_ALANLARI]
+    saat_cifti_kontrol(saat[0], saat[1])
+    saat_cifti_kontrol(saat[2], saat[3], "Cumartesi ")
     gunler = gun_yaz(gun_listesi(js.get("calisma_gunleri"), kati=True))  # None: genelden devral
     with db() as con:
         try:
@@ -2240,6 +2393,10 @@ def ayar_personel_kaydet(js):
         for k in kisiler:
             con.execute("INSERT OR IGNORE INTO personel_ayar(kisi_no) VALUES(?)", (k,))
             con.execute(f"UPDATE personel_ayar SET {set_} WHERE kisi_no=?", (*alan.values(), k))
+            if any(a in alan for a in SAAT_ALANLARI):
+                gi, ci, cgi, cci = con.execute("SELECT giris, cikis, cts_giris, cts_cikis FROM personel_ayar WHERE kisi_no=?", (k,)).fetchone()
+                saat_cifti_kontrol(gi, ci)
+                saat_cifti_kontrol(cgi, cci, "Cumartesi ")
             if "ise_giris" in alan or "isten_cikis" in alan:
                 ise, isten = con.execute("SELECT ise_giris, isten_cikis FROM personel_ayar WHERE kisi_no=?", (k,)).fetchone()
                 if ise and isten and isten < ise:
@@ -2265,6 +2422,8 @@ def _ay_araligi(ay):
         bas = dt.date(y, m, 1)
     except (ValueError, TypeError):
         raise ValueError("Ay YYYY-AA biçiminde olmalı")
+    if not 2000 <= y <= 2100:
+        raise ValueError("Yıl 2000-2100 arasında olmalı")
     return bas, (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1))
 
 
@@ -2311,6 +2470,7 @@ def puantaj(ay):
         mc = MesaiCozucu(con)
         per = personel_sozluk(con)
         veri = _veri_gunleri(con, bas.isoformat(), bit.isoformat())
+        ilk = {r[0]: r[1][:10] for r in con.execute("SELECT kisi_no, MIN(zaman) FROM okutma WHERE gizli=0 GROUP BY kisi_no")}
         aktif = {r[0] for r in con.execute("SELECT DISTINCT kisi_no FROM okutma WHERE gizli=0 AND zaman >= ? AND zaman <= ?",
                                            ((bas - dt.timedelta(days=60)).isoformat(), bit.isoformat() + " 23:59"))}
         aktif |= {k for k, pa in mc.per.items() if pa.get("kategori_id") in mc.kat and k in per}  # kategori uyeleri okutmasa da satir olur
@@ -2325,25 +2485,26 @@ def puantaj(ay):
         if pa.get("silindi") or (pa.get("isten_cikis") and pa["isten_cikis"] < bas.isoformat()) or (pa.get("ise_giris") and pa["ise_giris"] > bit.isoformat()):
             continue  # ay basindan once ayrilmis / ay sonundan sonra ise girecek
         rows = gunluk.get(k, {})
+        ilk_gun = pa.get("ise_giris") or ilk.get(k, "0000-00-00")  # ise giris / ilk okutma oncesi gunler "gelmedi" sayilmaz
         hucre, tp = [], dict(calisilan=0, izin=0, rapor=0, ucretsiz=0, gelmedi=0, gec=0, calisma_dk=0, eksik_dk=0, giris_yok=0, cikis_yok=0)
         for g in gun_listesi_:
             iso = g.isoformat()
             s = rows.get(iso)
             iz = mc.izin(k, iso)
-            if mc.tam_izinli(k, iso):
+            if s:  # okutmasi olan gun her zaman X (tam gun izinli olsa da: ipucunda izin gorunur, izin toplamina sayilmaz)
+                kod = "X"
+                tp["calisilan"] += 1
+            elif mc.tam_izinli(k, iso):
                 tur = (iz.get("tur") or "")
                 kod = "R" if tur == "Raporlu" else "Ü" if tur == "Ücretsiz" else "İ"
                 tp["rapor" if kod == "R" else "ucretsiz" if kod == "Ü" else "izin"] += 1
-            elif s:
-                kod = "X"
-                tp["calisilan"] += 1
             elif g > bugun or not mc.istihdamda(k, iso):
                 kod = ""
             elif mc.kapali_mi(iso):
                 kod = "K"
             elif not mc.beklenen_gun_mu(k, g, (k, iso) in nobet):
                 kod = "HT"
-            elif g == bugun or iso not in veri:
+            elif g == bugun or iso not in veri or iso < ilk_gun:
                 kod = ""
             else:
                 kod, tp["gelmedi"] = "G", tp["gelmedi"] + 1
@@ -2408,8 +2569,8 @@ def _yil_ekle(d, n):
 
 
 def izin_hak_gun(kidem):
-    """Tamamlanan hizmet yili basina yillik izin: 1-4. yil 14, 5-14. yil 20, 15+ 26 gun."""
-    return 14 if kidem < 5 else 20 if kidem < 15 else 26
+    """Tamamlanan hizmet yili basina yillik izin (Is Kanunu m.53): 1-5 yil (5 dahil) 14, 5'ten fazla 15'ten az 20, 15 ve uzeri 26 gun."""
+    return 14 if kidem <= 5 else 20 if kidem < 15 else 26
 
 
 def izin_hak(ise, bugun):
@@ -2597,6 +2758,10 @@ def kullanici_rol(js):
     return {"ok": True}
 
 
+def _tok_hash(token):
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+
 def giris_yap(js):
     """-> (token, {ad, rol}). Basarisizsa 1 sn bekler (kaba kuvveti yavaslatir)."""
     ad, sifre = str(js.get("ad") or "").strip(), str(js.get("sifre") or "")
@@ -2609,7 +2774,7 @@ def giris_yap(js):
             simdi_s = int(time.time())
             with db() as con:
                 con.execute("DELETE FROM oturum WHERE bitis < ?", (simdi_s,))
-                con.execute("INSERT INTO oturum(token,kullanici_id,bitis) VALUES(?,?,?)", (token, r["id"], simdi_s + OTURUM_SURE_SN))
+                con.execute("INSERT INTO oturum(token,kullanici_id,bitis) VALUES(?,?,?)", (_tok_hash(token), r["id"], simdi_s + OTURUM_SURE_SN))
             log.info("Giris: %s", r["ad"])
             return token, {"ad": r["ad"], "rol": r["rol"]}
     else:
@@ -2624,14 +2789,14 @@ def oturum_kullanici(token):
         return None
     with db() as con:
         r = con.execute("SELECT k.id, k.ad, k.rol FROM oturum o JOIN kullanici k ON k.id=o.kullanici_id "
-                        "WHERE o.token=? AND o.bitis >= ?", (token, int(time.time()))).fetchone()
+                        "WHERE o.token=? AND o.bitis >= ?", (_tok_hash(token), int(time.time()))).fetchone()
     return dict(r) if r else None
 
 
 def oturum_kapat(token):
     if token:
         with db() as con:
-            con.execute("DELETE FROM oturum WHERE token=?", (token,))
+            con.execute("DELETE FROM oturum WHERE token=?", (_tok_hash(token),))
 
 
 def giris_kapat():
@@ -2778,23 +2943,42 @@ def _tarih_baslik(g):
     return f'{g[8:10]}.{g[5:7]}.{g[:4]} {["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"][dt.date.fromisoformat(g).weekday()]}'
 
 
+def _tg_calisan(liste):
+    """Telegram ozetlerinde silinmis ve isten ayrilmis (istihdamda olmayan) kisiler yer almaz."""
+    return [x for x in liste if x.get("calisan", True) and not x["silindi"]]
+
+
 def sabah_ozeti():
     b = bugun_ozeti()
-    s = [f'Sabah özeti - {_tarih_baslik(b["tarih"])}', f'Gelen: {len(b["satirlar"])}, içeride: {len(b["icerde"])}']
-    s.append(f'Geç kalanlar ({len(b["gec"])}): ' + (_adlar(b["gec"], lambda x: f'{x["ad"]} ({sure_yaz(x["gec_dk"])})') or "yok"))
+    gel, ic, gec = _tg_calisan(b["satirlar"]), _tg_calisan(b["icerde"]), _tg_calisan(b["gec"])
+    s = [f'Sabah özeti - {_tarih_baslik(b["tarih"])}', f'Gelen: {len(gel)}, içeride: {len(ic)}']
+    s.append(f'Geç kalanlar ({len(gec)}): ' + (_adlar(gec, lambda x: f'{x["ad"]} ({sure_yaz(x["gec_dk"])})') or "yok"))
     s.append(f'Gelmeyenler ({len(b["gelmeyen"])}): ' + (_adlar(b["gelmeyen"], lambda x: x["ad"]) or "yok"))
     if b["izinli"]:
         s.append(f'Bugün izinli ({len(b["izinli"])}): ' + _adlar(b["izinli"], lambda x: f'{x["ad"]} ({x["izin"]})'))
     return "\n".join(s)
 
 
+def _mesai_bitti(x, an, tolerans):
+    """Satirin mesai bitisi (+ erken cikis toleransi) gecti mi? Bitis tanimsizsa False."""
+    parca = (x.get("mesai") or "").split("-")
+    if len(parca) < 2 or not parca[1].strip():
+        return False
+    return an.hour * 60 + an.minute > dk(parca[1].strip()) + tolerans
+
+
 def aksam_ozeti():
     b = bugun_ozeti()
-    cikissiz = [x for x in b["satirlar"] if x["durum"] in ("ÇIKIŞ YOK", "İÇERİDE")]
+    an = simdi()
+    with db() as con:
+        tol = genel_ayar(con)["erken_tolerans_dk"]
+    gel, gec, erk, gy = _tg_calisan(b["satirlar"]), _tg_calisan(b["gec"]), _tg_calisan(b["erken"]), _tg_calisan(b["giris_yok"])
+    # ICERIDE olanlar sadece mesai bitisi (+ erken tolerans) gectiyse "cikis okutmayan" sayilir
+    cikissiz = [x for x in gel if x["durum"] == "ÇIKIŞ YOK" or (x["durum"] == "İÇERİDE" and _mesai_bitti(x, an, tol))]
     s = [f'Akşam özeti - {_tarih_baslik(b["tarih"])}',
-         f'Gelen: {len(b["satirlar"])}, geç kalan: {len(b["gec"])}, erken çıkan: {len(b["erken"])}, gelmeyen: {len(b["gelmeyen"])}',
+         f'Gelen: {len(gel)}, geç kalan: {len(gec)}, erken çıkan: {len(erk)}, gelmeyen: {len(b["gelmeyen"])}',
          f'Çıkış okutmayanlar ({len(cikissiz)}): ' + (_adlar(cikissiz, lambda x: x["ad"]) or "yok"),
-         f'Giriş okutmayanlar ({len(b["giris_yok"])}): ' + (_adlar(b["giris_yok"], lambda x: x["ad"]) or "yok")]
+         f'Giriş okutmayanlar ({len(gy)}): ' + (_adlar(gy, lambda x: x["ad"]) or "yok")]
     for n in b["nobet"]:
         gel = [x["ad"] for x in n["satirlar"] if x["durum"] == "GELMEDİ"]
         s.append(f'Nöbet: {n["geldi"]}/{n["planli"]} geldi' + (f'; gelmeyen: {", ".join(gel)}' if gel else ""))
@@ -2877,8 +3061,8 @@ def _kisi_no(js):
         k = int(str(js["kisi_no"]).strip())
     except (KeyError, TypeError, ValueError):
         raise ValueError("Kart no pozitif bir tam sayı olmalı")
-    if k <= 0:
-        raise ValueError("Kart no pozitif bir tam sayı olmalı")
+    if k <= 0 or k > 10 ** 9:
+        raise ValueError("Kart no pozitif bir tam sayı olmalı (en çok 1000000000)")
     return k
 
 
@@ -3177,6 +3361,7 @@ def surum_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v)))
 
 
+GUNC_EN_KOTU_SN = 180 + 7 * 30 + 30  # uygula en kotu: tur kilidi bekleme + 7 dosya indirme + yedek (baslatici UYGULA_ZAMAN_ASIMI bundan uzun)
 GUNC_KILIT_SN = 60  # guncelleme basarili dondukten sonra surec cikmazsa toplayici kilidi bu sure sonra birakilir
 _gunc_kilit_tutuyor = False
 
@@ -3237,8 +3422,11 @@ def _yenilik_bolumleri(metin, mevcut):
     return "\n".join(out).strip()
 
 
-def guncelleme_bilgi(zorla=False):
+def guncelleme_bilgi(zorla=False, sinirli=False):
+    """sinirli=True (HTTP): zorla kontrol en fazla 60 sn'de bir uzaga gider (yetkisiz istekler GitHub sinirini tuketmesin)."""
     t = time.time()
+    if sinirli and zorla and _gunc_onbellek["veri"] and t - _gunc_onbellek["zaman"] < 60:
+        zorla = False
     if not zorla and _gunc_onbellek["veri"] and t - _gunc_onbellek["zaman"] < (600 if not _gunc_onbellek["veri"]["hata"] else 60):
         v = dict(_gunc_onbellek["veri"])
     else:
@@ -3508,8 +3696,77 @@ def nobet_sablon():
 _TARIH_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+_ARALIKLI_YOLLAR = ("/api/rapor", "/api/ham", "/api/personel_ozet", "/api/personel_detay", "/api/donem_karsilastir", "/api/izin", "/api/nobet", "/disa")
+_HATA_TURLERI = (ValueError, KeyError, TypeError, OverflowError, AttributeError, json.JSONDecodeError)
+
+
+def araligi_dogrula(bas, bit):
+    try:
+        b, e = dt.date.fromisoformat(bas), dt.date.fromisoformat(bit)
+    except ValueError:
+        raise ValueError("Geçersiz tarih")
+    if not (2000 <= b.year <= 2100 and 2000 <= e.year <= 2100):
+        raise ValueError("Yıl 2000-2100 arasında olmalı")
+    if (e - b).days > 365:
+        raise ValueError("En fazla 1 yıllık aralık seçilebilir")
+
+
+def host_gecerli(host):
+    """DNS rebinding korumasi: Host = IP ya da localhost (ya da config 'izinli_adlar') ve port panel portu olmali."""
+    try:
+        u = urlparse("//" + (host or "").strip())
+        ad, port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return False
+    if not ad or (port or 80) != CFG["http_port"]:
+        return False
+    if ad == "localhost" or ad in [str(x).lower() for x in (CFG.get("izinli_adlar") or [])]:
+        return True
+    try:
+        ipaddress.ip_address(ad.split("%")[0])
+        return True
+    except ValueError:
+        return False
+
+
+class Sunucu(ThreadingHTTPServer):
+    # Windows'ta SO_REUSEADDR ikinci sureci ayni porta baglanmaya birakir (iki toplayici ayni anda cihaza baglanir);
+    # Linux'ta TIME_WAIT icin gerekli.
+    allow_reuse_address = not WIN
+    daemon_threads = True
+
+
+_KILIT_DOSYA = None
+
+
+def tek_ornek_kilidi(bekle_sn=0):
+    """data/panel.kilit uzerinde islem kilidi (Windows: msvcrt.locking, digerleri: fcntl.flock). -> True/False.
+    Kilit sureç bitince kendiliginden birakilir (cokme dahil)."""
+    global _KILIT_DOSYA
+    yol = os.path.join(CFG["veri_klasoru"], "panel.kilit")
+    son = time.time() + bekle_sn
+    while True:
+        f = open(yol, "a+")
+        try:
+            if WIN:
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _KILIT_DOSYA = f
+            return True
+        except OSError:
+            f.close()
+            if time.time() >= son:
+                return False
+            time.sleep(1)
+
+
 class Istek(BaseHTTPRequestHandler):
     server_version = "EnGoPerPanel/1.0"
+    timeout = 30  # yavas/askida kalan baglantilar (slowloris) is parcacigini sonsuza dek tutmasin
 
     def log_message(self, fmt, *args):
         log.debug("%s %s", self.address_string(), fmt % args)
@@ -3535,6 +3792,30 @@ class Istek(BaseHTTPRequestHandler):
             return c["oturum"].value if "oturum" in c else None
         except Exception:
             return None
+
+    def _kaynak_kontrol(self):
+        """DNS rebinding (Host) ve capraz kaynak (Origin) denetimi. True: devam; False: 403 gonderildi."""
+        host = self.headers.get("Host") or ""
+        if not host_gecerli(host):
+            self.gonder(403, {"hata": "Geçersiz Host başlığı: adres olarak IP ya da localhost kullanın (bilgisayar adı için config.json > izinli_adlar)"})
+            return False
+        og = self.headers.get("Origin")
+        if og is not None and (urlparse(og).netloc.lower() != host.strip().lower()):
+            self.gonder(403, {"hata": "Çapraz kaynak isteği reddedildi"})
+            return False
+        return True
+
+    def _yonetici_sart(self):
+        """Hassas uc noktalar (yedek, ...): giris aciksa SADECE yonetici, kapaliysa yonetim sifresi (varsa). True: devam."""
+        if self._giris:
+            if not self._kul or self._kul["rol"] != "yonetici":
+                self.gonder(403, {"hata": "Sadece yönetici", "salt_okunur": True})
+                return False
+            return True
+        if not self.yetkili():
+            self.gonder(403, {"hata": "Yönetim şifresi hatalı"})
+            return False
+        return True
 
     def giris_kontrol(self, yol, post):
         """Giris ozelligi aciksa oturum ve rol denetimi. True: devam; False: yanit gonderildi."""
@@ -3568,12 +3849,18 @@ class Istek(BaseHTTPRequestHandler):
                 q[a] = bugun
         if q["bas"] > q["bit"]:
             q["bas"], q["bit"] = q["bit"], q["bas"]
-        if q.get("kisi") and not q["kisi"].isdigit():
+        if q.get("kisi") and not (q["kisi"].isascii() and q["kisi"].isdigit()):
             q["kisi"] = ""
+        if q.get("kisi") and int(q["kisi"]) > 10 ** 9:
+            raise ValueError("Kart no çok büyük")
+        if u.path in _ARALIKLI_YOLLAR:
+            araligi_dogrula(q["bas"], q["bit"])
         return u.path, q
 
     def do_GET(self):
         try:
+            if not self._kaynak_kontrol():
+                return
             yol, q = self.sorgu()
             if not self.giris_kontrol(yol, False):
                 return
@@ -3620,7 +3907,7 @@ class Istek(BaseHTTPRequestHandler):
             if yol == "/api/surum":
                 return self.gonder(200, {"surum": SURUM})
             if yol == "/api/guncelleme":
-                return self.gonder(200, guncelleme_bilgi(q.get("yeni") == "1"))
+                return self.gonder(200, guncelleme_bilgi(q.get("yeni") == "1", sinirli=True))
             if yol == "/api/yenilikler":
                 return self.gonder(200, yenilikler())
             if yol == "/api/ana":
@@ -3639,7 +3926,9 @@ class Istek(BaseHTTPRequestHandler):
                 return self.gonder(200, okutma_gun(q["kisi"], q["tarih"]))
             if yol == "/api/kapali_gun":
                 yil = q.get("yil", "")
-                return self.gonder(200, kapali_gun_listesi(int(yil) if yil.isdigit() and 2000 <= int(yil) <= 2100 else simdi().year))
+                if yil and not (yil.isascii() and yil.isdigit() and 2000 <= int(yil) <= 2100):
+                    raise ValueError("Yıl 2000-2100 arasında olmalı")
+                return self.gonder(200, kapali_gun_listesi(int(yil) if yil else simdi().year))
             if yol == "/api/trend":
                 return self.gonder(200, trend())
             if yol == "/api/personel_ozet":
@@ -3659,9 +3948,13 @@ class Istek(BaseHTTPRequestHandler):
                     tip, uz = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"
                 return self.gonder(200, veri, tip, {"Content-Disposition": f'attachment; filename="{ad}.{uz}"'})
             if yol == "/api/yedekler":
+                if not self._yonetici_sart():
+                    return
                 return self.gonder(200, {"surum": SURUM, "klasor": yedek_klasoru(),
                                          "ek_klasor": CFG.get("ek_yedek_klasoru") or "", "yedekler": yedek_listesi()})
             if yol.startswith("/yedek/"):
+                if not self._yonetici_sart():
+                    return
                 ad = unquote(yol[len("/yedek/"):])
                 if not _YEDEK_RE.match(ad) or not os.path.exists(os.path.join(yedek_klasoru(), ad)):
                     return self.gonder(404, {"hata": "yedek bulunamadı"})
@@ -3673,7 +3966,7 @@ class Istek(BaseHTTPRequestHandler):
                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                    {"Content-Disposition": 'attachment; filename="nobet_sablon.xlsx"'})
             self.gonder(404, {"hata": "bulunamadı"})
-        except ValueError as e:  # kapali ozellik, gecersiz parametre vb.
+        except _HATA_TURLERI as e:  # kapali ozellik, gecersiz parametre vb.
             self.gonder(400, {"hata": str(e)})
         except Exception as e:
             log.exception("GET %s", self.path)
@@ -3690,9 +3983,22 @@ class Istek(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             yol = urlparse(self.path).path
-            n = int(self.headers.get("Content-Length") or 0)
+            if not self._kaynak_kontrol():
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self.gonder(400, {"hata": "Content-Length geçersiz"})
+            if n < 0:
+                return self.gonder(400, {"hata": "Content-Length geçersiz"})
             if n > 10 * 1024 * 1024:
                 return self.gonder(413, {"hata": "Dosya 10 MB'tan büyük olamaz"})
+            # "Simple request" (form/text) ile capraz site POST'unu engelle: JSON (nobet dosyasi icin octet-stream) zorunlu.
+            # Ayni makineden (loopback) gelen guncelleme cagrisi (eski baslaticilar) bu kuraldan muaf.
+            tip = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            izinli_tip = ("application/octet-stream",) if yol == "/api/nobet/onizle" else ("application/json",)
+            if tip not in izinli_tip and not (self._yerel() and yol == "/api/guncelleme/uygula"):
+                return self.gonder(415, {"hata": "Content-Type application/json olmalı"})
             govde = self.rfile.read(n) if n else b""
             if not self.giris_kontrol(yol, True):
                 return
@@ -3709,6 +4015,8 @@ class Istek(BaseHTTPRequestHandler):
                 oturum_kapat(self._cerez())
                 return self.gonder(200, {"ok": True}, ek={"Set-Cookie": "oturum=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"})
             if yol == "/api/topla":
+                if not self.yetkili():
+                    return self.gonder(403, {"hata": "Yönetim şifresi hatalı"})
                 return self.gonder(200, TOPLAYICI.manuel())
             if yol.startswith(("/api/nobet/", "/api/ayar/", "/api/izin/", "/api/yedek/", "/api/duzeltme/", "/api/kullanici/", "/api/guncelleme/")) and not self.yetkili():
                 return self.gonder(403, {"hata": "Yönetim şifresi hatalı"})
@@ -3765,6 +4073,8 @@ class Istek(BaseHTTPRequestHandler):
                 nobet_sil(json.loads(govde).get("tarihler", []))
                 return self.gonder(200, {"ok": True})
             self.gonder(404, {"hata": "bulunamadı"})
+        except _HATA_TURLERI as e:
+            self.gonder(400, {"hata": str(e)})
         except Exception as e:
             log.exception("POST %s", self.path)
             self.gonder(500, {"hata": str(e)})
@@ -3845,16 +4155,22 @@ def main():
         print(f"backup.txt: {g} geçerli satır, {y} yeni kayıt eklendi.")
         return
     if a.bir_kez:
+        if not tek_ornek_kilidi():
+            print("Panel zaten çalışıyor (data\\panel.kilit kilitli); cihaz tek bağlantı kabul eder, tur yapılmadı.")
+            sys.exit(1)
         personel_yenile(zorla=True)
         print(json.dumps(TOPLAYICI.tur("elle"), ensure_ascii=False))
         return
 
     if a.port:
         CFG["http_port"] = a.port
+    if not tek_ornek_kilidi(30 if a.yeniden_baslatma else 0):
+        log.error("Panel zaten calisiyor (data/panel.kilit kilitli); ikinci ornek baslatilmadi (cihaz tek baglanti kabul eder).")
+        sys.exit(1)
     srv = None
     for deneme in range(31 if a.yeniden_baslatma else 1):  # eski surec portu birakana kadar 30 sn dene
         try:
-            srv = ThreadingHTTPServer((CFG["http_adres"], CFG["http_port"]), Istek)
+            srv = Sunucu((CFG["http_adres"], CFG["http_port"]), Istek)
             break
         except OSError as e:
             if deneme < (30 if a.yeniden_baslatma else 0):

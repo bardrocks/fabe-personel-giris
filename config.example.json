@@ -18,5 +18,6 @@
   "guncelleme_dali": "claude/stoic-cori-vz2i9g",
   "guncelleme_taban": "https://raw.githubusercontent.com/bardrocks/fabe-personel-giris",
   "guncelleme_api": "https://api.github.com/repos/bardrocks/fabe-personel-giris/commits/{dal}",
-  "otomatik_guncelleme": true
+  "otomatik_guncelleme": true,
+  "izinli_adlar": []
 }

@@ -455,7 +455,7 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
     </div>
     <div class="kart gizli" data-altgrup-icerik="izin" data-alt="bakiye">
       <h2>Yıllık izin bakiyesi</h2>
-      <p class="soluk">Hak: işe giriş tarihinden itibaren tamamlanan her hizmet yılı için, kıdem 1-4. yıl <b>14</b>, 5-14. yıl <b>20</b>, 15+ yıl <b>26</b> gün.
+      <p class="soluk">Hak: işe giriş tarihinden itibaren tamamlanan her hizmet yılı için, kıdem 1-5. yıl (5 dahil) <b>14</b>, 6-14. yıl <b>20</b>, 15+ yıl <b>26</b> gün (İş Kanunu m.53).
         Kullanılan: türü "Yıllık izin" olan, tarihi geçmiş izinler (saatlik izin, o günkü mesai süresine oranla kesir olarak). Kalan = devir + hak − kullanılan.
         <b>18 yaş altı / 50 yaş üstü</b> için en az 20 gün hak vardır; yaş bilinmediği için gerekirse <b>Devir</b> alanından düzeltin. Devir sisteme geçmeden önceki kalan gündür (negatif olabilir).</p>
       <div class="filtre"><label>Ara<input type="search" id="bak-ara" placeholder="İsim"></label>
@@ -924,12 +924,15 @@ let BUGUN = null, bFiltre = "gelen", bKat = null, ANA = null, bGun = null;  // b
 const DK_ACIK = new Set();
 const gunKaydir = (iso, n) => { const t = new Date(iso + "T12:00"); t.setDate(t.getDate() + n); return isoGun(t); };
 const bFiltreVarsayilan = () => bGun ? "hepsi" : "gelen";
+let BUGUN_SURUM = 0;
 async function yukleBugun(arg) {
+  const bu = ++BUGUN_SURUM;
   const yeniGun = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) && arg < bugun() ? arg : null;
   if (arg && !yeniGun && /^\d{4}-\d{2}-\d{2}$/.test(arg)) { location.replace("#bugun"); return; }  // bugün/gelecek: bugün görünümü
   if (yeniGun !== bGun) { bGun = yeniGun; bFiltre = bFiltreVarsayilan(); bKat = null; }
   $("#s-bugun").classList.toggle("gecmis", !!bGun);
   const [d, ana] = await Promise.all([api("/api/bugun" + (bGun ? "?tarih=" + bGun : "")), api("/api/ana").catch(() => null)]);
+  if (bu !== BUGUN_SURUM) return;  // gun degisti ya da daha yeni bir yukleme basladi: bayat yaniti cizme
   BUGUN = d; ANA = ana;
   const t = new Date(d.tarih + "T12:00"), dun = d.tarih === gunKaydir(bugun(), -1);
   $("#b-tarih").innerHTML = bGun ? `${dun ? "Dün · " : ""}${t.getDate()} ${AYLAR[t.getMonth()]}${dun ? "" : " " + t.getFullYear()} ${GUNLER[t.getDay()]} <span class="e sari">geçmiş gün</span>` +
@@ -952,10 +955,10 @@ $("#b-sonraki").onclick = () => gunaGit(bGun ? gunKaydir(bGun, 1) : null);
 $("#b-tarih-sec").onchange = e => { if (e.target.value) gunaGit(e.target.value); };
 const sureKisa = dk => sureYaz(dk) || "–";
 const tarihNokta = t => t ? t.split("-").reverse().join(".") : "";
-const uzunBilgi = u => u.hic ? `<span class="kirmizi-y">hiç okutmadı</span>` : `son okutma ${tarihNokta(u.son_okutma)} · <b class="kirmizi-y">${u.gun} gündür okutmuyor</b>`;
+const uzunBilgi = u => u.hic ? `<span class="kirmizi-y">hiç okutmadı</span>` : `son okutma ${tarihNokta(u.son_okutma)}${u.izin_son ? ` · son izin ${tarihNokta(u.izin_son)}` : ""} · <b class="kirmizi-y">${u.gun} gündür okutmuyor</b>`;
 const okutmuyorEtiket = x => x.okutmuyor_gun === null ? ` <span class="e kirmizi">hiç okutmadı</span>` : x.okutmuyor_gun > 0 ? ` <span class="e sari">${x.okutmuyor_gun} gündür okutmuyor</span>` : "";
 function uzunDugmeler(u, ertele = true) {
-  const a = `data-k="${u.kisi_no}" data-ad="${esc(u.ad)}" data-son="${esc(u.son_okutma || "")}"`;
+  const a = `data-uz-k="${u.kisi_no}" data-uz-ad="${esc(u.ad)}" data-uz-son="${esc(u.son_okutma || "")}"`;
   return `<span class="dk-dugmeler"><button class="d kucuk ana" data-uz="ayr" ${a}>İşten ayrıldı</button>` + (oz("izin") ? `<button class="d kucuk" data-uz="izin" ${a}>İzin gir</button>` : "") +
     `<button class="d kucuk" data-uz="sil" ${a}>Personeli sil</button>` + (ertele ? `<button class="d kucuk" data-uz="gizle" ${a} title="7 gün boyunca bu listede gösterilmez">Şimdilik gizle</button>` : "") + `</span>`;
 }
@@ -976,7 +979,7 @@ $("#ayr-kaydet").onclick = async () => {
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-uz]");
   if (b) {
-    e.preventDefault(); const {k, ad, son} = b.dataset, tur = b.dataset.uz;
+    e.preventDefault(); const {uzK: k, uzAd: ad, uzSon: son} = b.dataset, tur = b.dataset.uz;
     if (tur === "ayr") return ayrAc(+k, ad, son);
     if (tur === "izin") return izinFormAc({kisi_no: +k, tarih: bugun()});
     if (tur === "sil") {
@@ -1145,28 +1148,31 @@ const SEC = {p: new Set(), pl: new Set()}, SEC_KAT = {p: "", pl: ""};
 let KATLAR = null;
 async function katlarYukle(zorla) { if (!KATLAR || zorla) KATLAR = (await api("/api/ayar")).kategoriler; return KATLAR; }
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.remove("gizli"); clearTimeout(toast.z); toast.z = setTimeout(() => t.classList.add("gizli"), 4500); }
+const SEC_GOR = {p: new Set(), pl: new Set()};  // listede su an GORUNEN kisiler (suzgec/arama sonrasi)
 async function secimCubugu(a, kap, yenile) {
-  const k = $(kap), n = SEC[a].size;
-  if (!n) { k.innerHTML = ""; return; }
+  const k = $(kap), gor = [...SEC[a]].filter(x => SEC_GOR[a].has(x)), n = gor.length, gizli = SEC[a].size - n;
+  if (!SEC[a].size) { k.innerHTML = ""; return; }
   await katlarYukle();
-  k.innerHTML = `<div class="secim-bar"><b>${n} kişi seçildi</b> · Kategoriye ata:
+  k.innerHTML = `<div class="secim-bar"><b>${n} kişi seçildi${gizli ? ` <span class="soluk" style="font-weight:400">(${gizli} gizli, uygulanmaz)</span>` : ""}</b> · Kategoriye ata:
     <select data-sec-kat><option value="">— kategori seçin —</option>${KATLAR.map(c => `<option value="${c.id}"${String(c.id) === SEC_KAT[a] ? " selected" : ""}>${esc(c.ad)}</option>`).join("")}<option value="-"${SEC_KAT[a] === "-" ? " selected" : ""}>Kategorisiz yap</option></select>
     <button class="d ana" data-sec-uygula>Uygula</button> <button class="d" data-sec-temizle>Seçimi temizle</button></div>`;
   k.querySelector("[data-sec-kat]").onchange = e => SEC_KAT[a] = e.target.value;
   k.querySelector("[data-sec-temizle]").onclick = () => { SEC[a].clear(); yenile(); };
   k.querySelector("[data-sec-uygula]").onclick = async () => {
     const v = SEC_KAT[a]; if (!v) return alert("Önce bir kategori seçin (ya da \"Kategorisiz yap\").");
-    const kisiler = [...SEC[a]], ad = v === "-" ? "kategorisiz" : (KATLAR.find(c => String(c.id) === v) || {}).ad;
+    const kisiler = [...SEC[a]].filter(x => SEC_GOR[a].has(x)), ad = v === "-" ? "kategorisiz" : (KATLAR.find(c => String(c.id) === v) || {}).ad;
+    if (!kisiler.length) return alert("Görünen listede seçili kişi yok (süzgeç nedeniyle gizli seçimler uygulanmaz).");
     if (v === "-" && !confirm(`${kisiler.length} kişi kategorisiz yapılsın mı?`)) return;
     try {
       await postJ("/api/ayar/personel", {kisi_nolar: kisiler, degisiklik: {kategori_id: v === "-" ? null : +v}});
-      SEC[a].clear(); await katlarYukle(true); await yenile();
+      kisiler.forEach(x => SEC[a].delete(x)); await katlarYukle(true); await yenile();
       toast(v === "-" ? `${kisiler.length} kişi kategorisiz yapıldı` : `${kisiler.length} kişi "${ad}" kategorisine atandı`);
     } catch (e) { alert(e.message); }
   };
 }
 const secKutu = (a, no) => `<label class="sec-hit"><input type="checkbox" data-sec="${a}" value="${no}"${SEC[a].has(no) ? " checked" : ""} aria-label="Seç"></label>`;
 function secBagla(a, kap, liste, yenile) {
+  SEC_GOR[a] = new Set(liste.map(x => x.kisi_no));
   $$(`[data-sec="${a}"]`).forEach(c => c.onchange = () => { c.checked ? SEC[a].add(+c.value) : SEC[a].delete(+c.value); secimCubugu(a, kap, yenile); secHepsi(a, liste); });
   const h = $(`#${a}-hepsi`);
   if (h) { secHepsi(a, liste); h.onchange = () => { liste.forEach(x => h.checked ? SEC[a].add(x.kisi_no) : SEC[a].delete(x.kisi_no)); yenile(); }; }
@@ -1221,7 +1227,7 @@ function personelCiz() {
   l.sort((x, y) => { const a = x[pSira.a], b = y[pSira.a]; return (typeof a === "string" ? a.localeCompare(b, "tr") : a - b) * pSira.yon; });
   const say = (v, r) => v ? `<span class="${r}">${v}</span>` : `<span class="soluk">0</span>`;
   const sutunlar = P_SUTUN.filter(([a]) => (a !== "nobet_gelmedi" || oz("nobet")) && (a !== "izinli_gun" || oz("izin")));
-  const bas = ['<input type="checkbox" id="p-hepsi" title="Listedekilerin tümünü seç">'].concat(sutunlar.map(([a, ad]) => `<span data-sira="${a}">${ad}${pSira.a === a ? (pSira.yon > 0 ? " ▲" : " ▼") : ""}</span>`));
+  const bas = ['<input type="checkbox" id="p-hepsi" title="Listedekilerin tümünü seç">'].concat(sutunlar.map(([a, ad]) => `<span data-sira="${a}"${a === "calisma_dk" && PER.some(p => p.mola_dk) ? ' title="Günlük mola düşülmüş net süre"' : ""}>${ad}${a === "calisma_dk" && PER.some(p => p.mola_dk) ? " (net)" : ""}${pSira.a === a ? (pSira.yon > 0 ? " ▲" : " ▼") : ""}</span>`));
   $("#p-tablo").innerHTML = tablo(bas, l.map(p => {
     const h = {ad: kisiLink(p.kisi_no, p.ad), kategori: `<span class="soluk">${esc(p.kategori)}</span>`, gun: p.gun,
       gec: say(p.gec, "sari-y"), gec_dk: p.gec_dk ? `<span class="sari-y">${sureYaz(p.gec_dk)}</span>` : `<span class="soluk">–</span>`,
@@ -1239,7 +1245,8 @@ function personelCiz() {
 $("#p-excel").onclick = () => location.href = `/disa?${new URLSearchParams({tur: "rapor", bicim: "xlsx", bas: DONEM.bas, bit: DONEM.bit})}`;
 
 // ===================================================================== PERSONEL DETAY
-let KISI_NO = null;
+let KISI_NO = null, KISI_SURUM = 0;
+const kNo = () => KISI_DETAY ? +KISI_DETAY.kisi.kisi_no : kNo();  // dugmeler CIZILEN kisiyi kullanir (gec yanit yarisi)
 let KISI_DETAY = null, KISI_PL = null;
 document.addEventListener("click", async e => {
   if (!KISI_PL) return;
@@ -1253,12 +1260,14 @@ document.addEventListener("click", async e => {
   }
 });
 async function yukleKisi(k) {
-  KISI_NO = k;
+  const bu = ++KISI_SURUM;
   // takvim için ay başı/sonu tamamlanmış aralık
   const d = await api(`/api/personel_detay?kisi=${k}&bas=${DONEM.bas}&bit=${DONEM.bit}`);
-  KISI_DETAY = d;
+  if (bu !== KISI_SURUM) return;  // bu arada baska kisiye gidildi: bayat yaniti cizme
+  const pl = (await api("/api/personel_liste?silinenler=1").catch(() => [])).find(x => x.kisi_no === +k) || null;
+  if (bu !== KISI_SURUM) return;
+  KISI_NO = k; KISI_DETAY = d; KISI_PL = pl;
   const p = d.kisi, o = d.ozet;
-  KISI_PL = (await api("/api/personel_liste?silinenler=1").catch(() => [])).find(x => x.kisi_no === +k) || null;
   const bas = (p.ad.split(" ").map(x => x[0]).slice(0, 2).join("")) || "?";
   $("#k-bas").innerHTML = `<div class="avatar">${esc(bas)}</div><div><h1 style="font-size:19px;margin:0">${esc(p.ad)}</h1>
     <div class="soluk">${p.kategori ? `<span class="e mavi">${esc(p.kategori)}</span> ` : ""}Kart no ${esc(p.kart)}${p.sicil ? " · Sicil " + esc(p.sicil) : ""}
@@ -1276,7 +1285,7 @@ async function yukleKisi(k) {
     {deger: o.giris_yok, ad: "Giriş okutmadı", renk: "kirmizi", ikon: "uyari"},
     {deger: o.cikis_yok, ad: "Çıkış okutmadı", renk: "kirmizi", ikon: "uyari"},
     {deger: o.gelmedi, ad: "Gelmedi (gün)", renk: "kirmizi", ikon: "gelmeyen", alt: "bugün dahil değil" + (o.izinli_gun || o.saatlik_izin ? ` · ${o.izinli_gun} gün izinli${o.saatlik_izin ? `, ${o.saatlik_izin} saatlik` : ""}` : "")},
-    {deger: o.calisma, ad: "Toplam çalışma", renk: "ana", ikon: "saat"}]
+    {deger: o.calisma, ad: "Toplam çalışma" + (o.mola_dk ? " (mola düşülmüş)" : ""), renk: "ana", ikon: "saat"}]
     .concat(oz("puantaj") ? [{deger: o.fazla_mesai, ad: "Fazla mesai", renk: "mor", ikon: "saat", alt: o.fm_yontem === "haftalik" ? "haftalık eşik üstü (dönemle kesişen haftalar)" : "mesai bitişinden sonra"},
       {deger: o.eksik, ad: "Eksik süre", renk: "sari", ikon: "gec", alt: "geç + erken çıkış toplamı"}] : []).map(kpiKart).join("");
   const izinli = oz("izin"), duzeltme = oz("duzeltme");
@@ -1322,7 +1331,7 @@ async function yukleKisi(k) {
     d.gunler.map(s => [tarihTR(s.tarih), etiket(s.durum) + (s.bugun ? ` <span class="soluk">(bugün)</span>` : "") + rozetler(s), mesaiHucre(s), s.giris, s.cikis, s.sure, dkYaz(s.gec_dk, "sari-y"), dkYaz(s.erken_dk, "mor-y")]
       .concat(duzeltme ? [(izinli && (s.durum === "GELMEDİ" || s.durum === "NÖBETE GELMEDİ") ? `<button class="d kucuk" data-gizin="${s.tarih}">İzin gir</button> ` : "") + `<button class="d kucuk" data-duzelt="${s.tarih}"${s.durum === "GİRİŞ YOK" ? ` data-gsaat="${esc(((s.mesai || "").split("-")[0] || "").trim())}"` : ""}>Düzelt</button>`] : [])), "Bu dönemde kayıt yok");
 }
-$("#k-izin-ekle").onclick = () => izinFormAc({kisi_no: +KISI_NO, tarih: bugun()});
+$("#k-izin-ekle").onclick = () => izinFormAc({kisi_no: kNo(), tarih: bugun()});
 // işe giriş / işten çıkış düzenleme
 $("#k-duzenle").onclick = async () => {
   const p = KISI_DETAY && KISI_DETAY.kisi; if (!p) return;
@@ -1336,7 +1345,7 @@ $("#k-duzenle").onclick = async () => {
 $("#kd-vazgec").onclick = () => $("#k-duzenle-form").classList.add("gizli");
 $("#kd-kaydet").onclick = async () => {
   try {
-    await postJ("/api/ayar/personel", {kisi_nolar: [+KISI_NO], degisiklik: {ise_giris: $("#kd-ise").value, isten_cikis: $("#kd-isten").value, kategori_id: $("#kd-kat").value ? +$("#kd-kat").value : null}});
+    await postJ("/api/ayar/personel", {kisi_nolar: [kNo()], degisiklik: {ise_giris: $("#kd-ise").value, isten_cikis: $("#kd-isten").value, kategori_id: $("#kd-kat").value ? +$("#kd-kat").value : null}});
     $("#k-duzenle-form").classList.add("gizli"); rota();
   } catch (e) { alert(e.message); }
 };
@@ -1351,8 +1360,8 @@ function gunTiklandi(el) {
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
     m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
-  } else if (izin) izinFormAc({kisi_no: +KISI_NO, tarih});
-  else if (duz) duzeltmeAc({kisi_no: +KISI_NO, tarih});
+  } else if (izin) izinFormAc({kisi_no: kNo(), tarih});
+  else if (duz) duzeltmeAc({kisi_no: kNo(), tarih});
 }
 document.addEventListener("click", e => {
   if (!e.target.closest("#gun-menu")) menuKapat();
@@ -1360,10 +1369,10 @@ document.addEventListener("click", e => {
   if (g) gunTiklandi(g);
   const mn = e.target.closest("#gun-menu [data-menu]");
   if (mn) { const t = $("#gun-menu").dataset.tarih; menuKapat();
-    if (mn.dataset.menu === "izin") izinFormAc({kisi_no: +KISI_NO, tarih: t}); else duzeltmeAc({kisi_no: +KISI_NO, tarih: t}); }
-  const gi = e.target.closest("[data-gizin]"); if (gi) izinFormAc({kisi_no: +KISI_NO, tarih: gi.dataset.gizin});
+    if (mn.dataset.menu === "izin") izinFormAc({kisi_no: kNo(), tarih: t}); else duzeltmeAc({kisi_no: kNo(), tarih: t}); }
+  const gi = e.target.closest("[data-gizin]"); if (gi) izinFormAc({kisi_no: kNo(), tarih: gi.dataset.gizin});
   const dz = e.target.closest("[data-duzelt]");
-  if (dz) duzeltmeAc(dz.dataset.gsaat ? {kisi_no: +KISI_NO, tarih: dz.dataset.duzelt, saat: dz.dataset.gsaat, aciklama: "Girişte okutmayı unuttu"} : {kisi_no: +KISI_NO, tarih: dz.dataset.duzelt});
+  if (dz) duzeltmeAc(dz.dataset.gsaat ? {kisi_no: kNo(), tarih: dz.dataset.duzelt, saat: dz.dataset.gsaat, aciklama: "Girişte okutmayı unuttu"} : {kisi_no: kNo(), tarih: dz.dataset.duzelt});
   const bgi = e.target.closest("[data-bgun-izin]"); if (bgi) { const [k, t] = bgi.dataset.bgunIzin.split("|"); izinFormAc({kisi_no: +k, tarih: t}); }
   const bgd = e.target.closest("[data-bgun-duzelt]"); if (bgd) { const [k, t] = bgd.dataset.bgunDuzelt.split("|"); duzeltmeAc({kisi_no: +k, tarih: t}); }
   const ge = e.target.closest("[data-giris-ekle]");
@@ -1375,7 +1384,7 @@ document.addEventListener("click", e => {
   if (sil) { e.preventDefault(); izinSil(sil.dataset.izinSil.split(",").map(Number)); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { menuKapat(); $("#duz-modal").classList.add("gizli"); } });
-$("#k-excel").onclick = () => location.href = `/disa?${new URLSearchParams({tur: "rapor", bicim: "xlsx", bas: DONEM.bas, bit: DONEM.bit, kisi: KISI_NO})}`;
+$("#k-excel").onclick = () => location.href = `/disa?${new URLSearchParams({tur: "rapor", bicim: "xlsx", bas: DONEM.bas, bit: DONEM.bit, kisi: kNo()})}`;
 
 // ===================================================================== OKUTMA DÜZELTME
 let DUZ = null;
@@ -1388,7 +1397,9 @@ async function duzeltmeAc({kisi_no, tarih, saat = "", aciklama = ""}) {
   if (saat) $("#dz-aciklama").focus();
 }
 async function duzeltmeYukle() {
-  const d = await api(`/api/okutma_gun?kisi=${DUZ.kisi_no}&tarih=${DUZ.tarih}`);
+  const hedef = DUZ;
+  const d = await api(`/api/okutma_gun?kisi=${hedef.kisi_no}&tarih=${hedef.tarih}`);
+  if (DUZ !== hedef) return;  // baska kisi/gun icin pencere yeniden acildi: bayat yaniti cizme
   $("#dz-baslik").textContent = `${d.ad} · ${tarihTR(d.tarih)}`;
   $("#dz-mesai").textContent = `Mesai ${d.mesai}. Birkaç dakika içindeki tekrar okutmalar tek sayılır; çok yakın saat eklenemez.`;
   $("#dz-liste").innerHTML = tablo(["Saat", "Kaynak", "Not", "Durum", ""], d.okutmalar.map(r => [
@@ -1505,7 +1516,7 @@ $("#n-yukle").onclick = async () => {
   if (!f) return alert("Önce dosya seçin");
   $("#n-onizle").innerHTML = `<p class="soluk">Okunuyor…</p>`;
   try {
-    onizleme = await api("/api/nobet/onizle", {method: "POST", body: await f.arrayBuffer(), headers: {"X-Dosya-Adi": encodeURIComponent(f.name)}});
+    onizleme = await api("/api/nobet/onizle", {method: "POST", body: await f.arrayBuffer(), headers: {"X-Dosya-Adi": encodeURIComponent(f.name), "Content-Type": "application/octet-stream"}});
     onizlemeGoster();
   } catch (e) { $("#n-onizle").innerHTML = `<div class="uyari">${esc(e.message)}</div>`; }
 };
@@ -1678,20 +1689,20 @@ async function yukleAyar() {
   const kat = AYAR.kategoriler;
   const cift = (v1, v2, ek, a1, a2) => `<div class="saat-cift">${saatIn(v1, `${ek} data-a="${a1}"`)}<span>–</span>${saatIn(v2, `${ek} data-a="${a2}"`)}</div>`;
   $("#k-tablo-kat").innerHTML = tablo(["Kategori / çalışma günleri", "Hafta içi", "Cumartesi", ""],
-    kat.map(k => [`<input data-k="${k.id}" data-a="ad" value="${esc(k.ad)}" style="width:100%;max-width:240px">` +
+    kat.map(k => [`<input data-katid="${k.id}" data-a="ad" value="${esc(k.ad)}" style="width:100%;max-width:240px">` +
         `<div style="margin-top:5px">${gunSecici("k:" + k.id, k.calisma_gunleri ? k.calisma_gunleri.split(",").map(Number) : AYAR.genel.calisma_gunleri, {acik: !k.calisma_gunleri, kaynak: "genel"})}</div>`,
-      cift(k.giris, k.cikis, `data-k="${k.id}"`, "giris", "cikis"), cift(k.cts_giris, k.cts_cikis, `data-k="${k.id}"`, "cts_giris", "cts_cikis"),
+      cift(k.giris, k.cikis, `data-katid="${k.id}"`, "giris", "cikis"), cift(k.cts_giris, k.cts_cikis, `data-katid="${k.id}"`, "cts_giris", "cts_cikis"),
       `<div class="btn-dikey"><button class="d kucuk" data-kpers="${k.id}" title="Bu kategoriye personel ekle / çıkar">Personel (${k.kisi_sayisi})</button>` +
         `<button class="d kucuk" data-kkaydet="${k.id}">Kaydet</button><button class="d kucuk" data-ksil="${k.id}">Sil</button></div>`])
-    .concat([[`<input data-k="yeni" data-a="ad" placeholder="Yeni kategori" style="width:100%;max-width:240px">` +
+    .concat([[`<input data-katid="yeni" data-a="ad" placeholder="Yeni kategori" style="width:100%;max-width:240px">` +
         `<div style="margin-top:5px">${gunSecici("k:yeni", AYAR.genel.calisma_gunleri, {acik: true, kaynak: "genel"})}</div>`,
-      cift("", "", `data-k="yeni"`, "giris", "cikis"), cift("", "", `data-k="yeni"`, "cts_giris", "cts_cikis"),
+      cift("", "", `data-katid="yeni"`, "giris", "cikis"), cift("", "", `data-katid="yeni"`, "cts_giris", "cts_cikis"),
       `<button class="d ana kucuk" data-kkaydet="yeni">Ekle</button>`]]), "");
   $$("[data-kpers]").forEach(b => b.onclick = () => kategoriPersonelAc(+b.dataset.kpers));
   $$("#k-tablo-kat [data-gs-kaynak]").forEach(x => x.dataset.devral = "genel");
   $$("[data-kkaydet]").forEach(b => b.onclick = async () => {
     const id = b.dataset.kkaydet, v = {id: id === "yeni" ? null : +id};
-    $$(`[data-k="${id}"]`).forEach(i => v[i.dataset.a] = i.value);
+    $$(`#k-tablo-kat [data-katid="${id}"]`).forEach(i => v[i.dataset.a] = i.value);
     const g = gunOku("k:" + id);
     if (g === undefined) return alert("En az bir çalışma günü seçin ya da \"devral\"ı işaretleyin.");
     v.calisma_gunleri = g;
@@ -1733,7 +1744,7 @@ function ayarPersonelCiz() {
   secSay();
   $$("[data-pkaydet]").forEach(b => b.onclick = async () => {
     const k = b.dataset.pkaydet, dg = {};
-    $$(`[data-p="${k}"]`).forEach(i => dg[i.dataset.a] = i.value);
+    $$(`#a-tablo [data-p="${k}"]`).forEach(i => dg[i.dataset.a] = i.value);
     if (["giris", "cikis"].filter(a => dg[a]).length === 1) return alert("Özel saat için giriş ve çıkışı birlikte girin (ya da ikisini de boş bırakın).");
     const g = gunOku("p:" + k);
     if (g === undefined) return alert("En az bir çalışma günü seçin ya da \"devral\"ı işaretleyin.");
@@ -2030,22 +2041,31 @@ $("#kg-ekle").onclick = async () => {
 const araKap = $("#ara-kap"), araQ = $("#ara-q"), araL = $("#ara-liste");
 let araZ = null, araSec = -1;
 function araKapat() { araL.classList.add("gizli"); araSec = -1; araKap.classList.remove("acik"); }
-async function araCalistir() {
-  const q = araQ.value.trim();
-  if (!q) { araL.classList.add("gizli"); return; }
+let araSurum = 0, araListeQ = "";
+async function araCalistir(enterIleAc = false) {
+  const q = araQ.value.trim(), surum = ++araSurum;
+  if (!q) { araL.classList.add("gizli"); araListeQ = ""; return; }
   let r; try { r = await api("/api/ara?q=" + encodeURIComponent(q)); } catch (e) { return; }
-  if (araQ.value.trim() !== q) return;
+  if (surum !== araSurum || araQ.value.trim() !== q) return;  // bayat yanit: yeni sorgu baslamis
+  araListeQ = q;
   araL.innerHTML = r.sonuc.map(x => `<a class="ara-oge" href="#personel/${x.kisi_no}"><span class="kn">${esc(x.kart)}</span><span class="ad">${esc(x.ad)}</span><span class="soluk">${esc(x.kategori)}</span></a>`).join("") +
     (r.tanimsiz ? `<a class="ara-oge" href="javascript:void 0" data-ara-tanimla="${r.tanimsiz}"><span class="kn">${esc(r.tanimsiz_kart)}</span><span class="ad">Bu kart kimseye tanımlı değil: <b>Tanımla</b></span></a>` : "") ||
     `<div class="ara-oge soluk">Sonuç yok</div>`;
   araSec = -1; araL.classList.remove("gizli");
+  if (enterIleAc) { const ilk = araL.querySelector("a.ara-oge"); if (ilk) ilk.click(); }  // sunucu: tam kart no eslesmesi listenin basinda
 }
 araQ.addEventListener("input", () => { clearTimeout(araZ); araZ = setTimeout(araCalistir, 150); });
 araQ.addEventListener("keydown", e => {
   const o = [...araL.querySelectorAll("a.ara-oge")];
-  if (e.key === "Escape") { araKapat(); araQ.blur(); }
+  if (e.key === "Escape") { clearTimeout(araZ); araKapat(); araQ.blur(); }
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!o.length) return; araSec = (araSec + (e.key === "ArrowDown" ? 1 : -1) + o.length) % o.length; o.forEach((x, i) => x.classList.toggle("sec", i === araSec)); }
-  else if (e.key === "Enter") { e.preventDefault(); const h = o[araSec >= 0 ? araSec : 0]; if (h) h.click(); }
+  else if (e.key === "Enter") {
+    e.preventDefault();
+    const q = araQ.value.trim();
+    clearTimeout(araZ);  // bekleyen zamanlayici iptal: bayat listenin ilk kaydi acilmasin
+    if (araSec >= 0 && o[araSec] && araListeQ === q) o[araSec].click();   // oklarla secilmis ve liste bu sorgu icin guncel
+    else araCalistir(true);                                               // sorguyu simdi calistir, bu sorgunun ilk sonucunu ac
+  }
 });
 araL.addEventListener("click", e => {
   const a = e.target.closest("a.ara-oge"); if (!a) return;
@@ -2104,21 +2124,38 @@ async function yukleSistem() {
     ["Kayıt aralığı", `${d.ilk_kayit || "–"}<br>${d.son_kayit || "–"}`],
     ["Personel (Personel.DBF)", d.personel],
     ["Telegram bildirimi", !d.bildirim.acik ? `<span class="soluk">kapalı</span>` : d.bildirim.son ? `${d.bildirim.son.ok ? `<span class="yesil-y">gönderildi</span>` : `<span class="kirmizi-y">HATA</span>`} · ${esc(d.bildirim.son.tur)}<br><span class="soluk">${esc(d.bildirim.son.zaman)} · ${esc(d.bildirim.son.mesaj)}</span>` : "henüz gönderilmedi"],
-    ["Uygulama sürümü", "v" + d.surum]]);
-  const y = await api("/api/yedekler");
+    ["Uygulama sürümü", "v" + d.surum]].concat((d.kart_cakisma || []).length ? [["EnGoPer uyarısı", `<span class="kirmizi-y">EnGoPer'de aynı kart numarası birden çok kişide: ` +
+      d.kart_cakisma.map(c => `${esc(c.kartno)} (${c.kisiler.map(esc).join(", ")})`).join("; ") + `</span><br><span class="soluk">Panelde işten çıkış tarihi boş olan kişi kullanılır; tarihleri boşsa DBF'deki son satır.</span>`]] : []));
+  const y = await api("/api/yedekler").catch(() => null);
+  if (!y) { $("#yedek-klasor").innerHTML = `<span class="soluk">Yedekler yalnızca yönetici hesabına görünür.</span>`; $("#yedek-tablo").innerHTML = ""; }
+  else {
   const TUR = t => t === "gunluk" ? "Günlük" : t === "elle" ? "Elle" : t.startsWith("surum") ? `Sürüm (${t.split("-").slice(1).join(" → ")})` : t === "kurulum" ? "Kurulum" : t;
   $("#yedek-klasor").innerHTML = `Klasör: <code>${esc(y.klasor)}</code>` + (y.ek_klasor ? ` · ikinci kopya: <code>${esc(y.ek_klasor)}</code>` : " · ikinci yedek yeri tanımlı değil (config.json → ek_yedek_klasoru)");
   $("#yedek-tablo").innerHTML = tablo(["Zaman", "Tür", "Boyut", ""], y.yedekler.map(x => [x.zaman, esc(TUR(x.tur)), `${x.boyut_kb} KB`,
-    `<a href="/yedek/${encodeURIComponent(x.ad)}">İndir</a>`]), "Henüz yedek yok", {sinir: 15});
+    `<a href="/yedek/${encodeURIComponent(x.ad)}" data-yedek="${esc(x.ad)}">İndir</a>`]), "Henüz yedek yok", {sinir: 15});
+  }
   $("#sis-turlar").innerHTML = tablo(["Zaman", "Durum", "Okunan", "Yeni", "Süre", "Mesaj"],
     d.turlar.map(r => [r.zaman, etiket(r.durum), r.okunan, r.yeni, (r.sure_ms / 1000).toFixed(1) + " sn", `<span class="soluk">${esc(r.mesaj)}</span>`]));
 }
+// yedek indirme: yönetim şifresi varsa başlık gerekir (düz bağlantı başlık gönderemez) -> fetch + blob
+document.addEventListener("click", async e => {
+  const a = e.target.closest("a[data-yedek]"); if (!a) return;
+  e.preventDefault();
+  for (let deneme = 0; deneme < 2; deneme++) {
+    const r = await fetch(a.getAttribute("href"), {headers: sifre ? {"X-Sifre": encodeURIComponent(sifre)} : {}});
+    if (r.status === 403) { const s2 = prompt("Yönetim şifresi:"); if (s2 === null) return; sifre = s2; continue; }
+    if (!r.ok) return alert("İndirilemedi: " + r.status);
+    const u = URL.createObjectURL(await r.blob()), l = document.createElement("a");
+    l.href = u; l.download = a.dataset.yedek; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    return;
+  }
+});
 $("#yedek-al").onclick = async () => {
   try { const r = await postJ("/api/yedek/al", {}); alert("Yedek alındı: " + r.ad); yukleSistem(); } catch (e) { alert(e.message); }
 };
 $("#topla").onclick = async () => {
   $("#topla-sonuc").textContent = "Okunuyor…";
-  try { const r = await api("/api/topla", {method: "POST"}); $("#topla-sonuc").textContent = `${r.durum}: ${r.mesaj || ""} ${r.yeni != null ? "(" + r.yeni + " yeni)" : ""}`; }
+  try { const r = await postJ("/api/topla", {}); $("#topla-sonuc").textContent = `${r.durum}: ${r.mesaj || ""} ${r.yeni != null ? "(" + r.yeni + " yeni)" : ""}`; }
   catch (e) { $("#topla-sonuc").textContent = e.message; }
   yukleSistem();
 };
