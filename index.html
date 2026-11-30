@@ -98,9 +98,6 @@ td .soluk{overflow-wrap:anywhere}
 .pz-t td.h i.pz-y{position:absolute;left:2px;top:0;font-size:9px;line-height:1;font-style:normal;color:var(--kirmizi)}
 .gun-sec{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .gun-sec input[type=date]{width:auto;padding:5px 6px}
-.gecmis .bugun-ust{grid-template-columns:minmax(0,1fr)}
-.gecmis #k-dikkat,.gecmis #k-yaklasan,.gecmis #k-akis{display:none}
-.gecmis .yan-yana{grid-template-columns:minmax(0,1fr)}
 .dk-grup{margin-bottom:14px}.dk-grup:last-child{margin-bottom:0}
 .dk-grup h3{font-size:13px;margin:0 0 6px;font-weight:600}
 .dk-satir{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:8px;background:var(--kart2);margin-bottom:5px}
@@ -108,6 +105,7 @@ td .soluk{overflow-wrap:anywhere}
 .dk-satir button{flex:none}
 .kat-satir{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 8px;border-radius:8px;cursor:pointer}
 .kat-satir:hover{background:var(--kart2)}
+.kat-satir:focus-visible{outline:2px solid var(--ana);outline-offset:-2px}
 .kat-satir .bar{grid-column:1/-1;height:7px;border-radius:5px;background:var(--kart2);overflow:hidden}
 .kat-satir .bar i{display:block;height:100%;border-radius:5px}
 .kat-satir b{font-variant-numeric:tabular-nums}
@@ -130,7 +128,6 @@ td .soluk{overflow-wrap:anywhere}
 pre.notlar{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px;background:var(--kart2);border-radius:8px;padding:10px 12px;max-height:40vh;overflow:auto;margin:8px 0}
 .secim-bar{position:sticky;top:0;z-index:7;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px;background:var(--ana);color:#fff;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .secim-bar select,.secim-bar button{font-size:13px}
-#b-tablo{max-height:min(62vh,600px);overflow-y:auto}
 .secim-bar .ana{background:#fff;color:var(--ana);border-color:#fff;font-weight:700}
 .sec-hit{display:inline-flex;padding:6px 8px;margin:-6px -8px;cursor:pointer}
 .sec-hit input{width:auto;margin:0;cursor:pointer}
@@ -294,6 +291,64 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
   main{padding:14px 12px 30px}
   .takvim{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
+/* ---- Bugün dashboard (1.13.0) */
+.kpi.kpi-mini{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:12px}
+.kpi.kpi-mini .k{display:flex;align-items:baseline;gap:7px;padding:8px 12px 8px 14px;border-radius:10px}
+.kpi.kpi-mini .k::before{width:3px}
+.kpi.kpi-mini .k b{display:inline;font-size:19px;line-height:1.1;letter-spacing:-.3px}
+.kpi.kpi-mini .k span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nobet-serit{display:flex;gap:8px;align-items:center;padding:7px 12px;margin-bottom:12px;border:1px solid var(--cizgi);border-radius:10px;background:var(--kart);font-size:13px;white-space:nowrap;overflow:hidden}
+.nobet-serit .ns-ad{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bugun-dash{display:grid;gap:14px;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
+.bugun-dash>.kart{display:flex;flex-direction:column;min-height:0}
+.bugun-dash>.kart>h2{flex:none}
+#a-kategori{flex:1;min-height:0;overflow-y:auto;position:relative;margin:0 -6px;padding:0 6px}
+#b-tablo{flex:1;min-height:0;overflow:auto}
+.sek{display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--cizgi);margin:0 0 8px;flex:none}
+.sek button{border:0;background:none;color:var(--soluk);padding:7px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:pointer;font:inherit;font-size:13px}
+.sek button:hover{color:var(--yazi)}
+.sek button.aktif{color:var(--yazi);border-bottom-color:var(--renk,var(--ana));font-weight:600}
+.sek button small{display:inline-block;min-width:18px;margin-left:5px;padding:0 6px;border-radius:9px;font-size:11px;font-weight:700;text-align:center;background:var(--kart2);color:var(--soluk)}
+.sek button.aktif small{background:var(--renk,var(--ana));color:#fff}
+.kat-oge{border-radius:10px;margin-bottom:2px}
+.kat-oge.acik{background:var(--kart2);box-shadow:inset 0 0 0 1px var(--cizgi)}
+.kat-oge.acik>.kat-satir{border-radius:10px 10px 0 0}
+.kv{display:inline-block;width:12px;color:var(--soluk);transition:transform .25s ease}
+.kat-oge.acik .kv{transform:rotate(90deg)}
+.kat-detay{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s ease}
+.kat-oge.acik>.kat-detay{grid-template-rows:1fr}
+.kat-ic{min-height:0;overflow:hidden}
+.kat-ic>.kd{padding:2px 10px 10px}
+.kd-grup{margin:8px 0 0}
+.kd-grup h4{font-size:12px;margin:0 0 4px;font-weight:650;color:var(--c,var(--soluk))}
+.kd-grup h4 small{font-weight:600;margin-left:4px}
+.kd-satir{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 9px;margin-bottom:3px;border-radius:7px;background:var(--z,var(--kart));font-size:13px;min-height:30px}
+.kd-satir>span:first-child{min-width:0;overflow-wrap:anywhere}
+.kd-satir .kd-bilgi{color:var(--soluk);font-size:12px;text-align:right;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.kd-g-kirmizi{--c:var(--kirmizi);--z:var(--kirmizi-z)}.kd-g-turkuaz{--c:var(--turkuaz);--z:var(--turkuaz-z)}.kd-g-sari{--c:var(--sari);--z:var(--sari-z)}
+.kd-g-mavi{--c:var(--ana);--z:var(--ana-z)}.kd-g-yesil{--c:var(--yesil);--z:var(--yesil-z)}.kd-g-gri{--c:var(--soluk);--z:var(--gri-z)}
+.kd-g-soluk{--c:var(--soluk);--z:transparent;opacity:.65}
+.kd-g-soluk .kd-satir{border:1px dashed var(--cizgi)}
+.nav-rozet{margin-left:auto;background:var(--kirmizi);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px;min-width:20px;text-align:center;line-height:1.5}
+.bld-giris{margin:-6px 0 14px;color:var(--soluk);font-size:13px}
+@media (min-width:1024px){
+  body[data-sayfa="bugun"] main{height:100vh;display:flex;flex-direction:column;padding-bottom:18px}
+  body[data-sayfa="bugun"] #s-bugun{flex:1;min-height:0;display:flex;flex-direction:column}
+  #s-bugun>.ust{margin-bottom:12px}
+  #s-bugun>.bugun-dash{flex:1;min-height:340px}
+}
+@media (max-width:1023px){
+  .bugun-dash{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  #a-kategori{overflow:visible}
+  #b-tablo{max-height:70vh}
+}
+@media (max-width:760px){
+  .kpi.kpi-mini{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi.kpi-mini .k{flex-direction:column;gap:2px;align-items:flex-start;padding:7px 8px 7px 12px}
+  .kd-satir{flex-wrap:wrap}
+  .kd-satir .kd-bilgi{text-align:left;justify-content:flex-start}
+}
+@media (prefers-reduced-motion:reduce){.kat-detay,.kv{transition:none}}
 </style>
 </head>
 <body>
@@ -311,6 +366,7 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
     <a href="#rapor" data-r="rapor"><i data-ik="rapor"></i>Raporlar</a>
     <a href="#ayarlar" data-r="ayarlar"><i data-ik="ayarlar"></i>Ayarlar</a>
     <a href="#sistem" data-r="sistem"><i data-ik="sistem"></i>Sistem</a>
+    <a href="#bildirimler" data-r="bildirimler" id="nav-bildirim"><i data-ik="zil"></i>Bildirimler<span class="nav-rozet gizli" id="nav-rozet"></span></a>
   </nav>
   <div class="yan-alt">
     <div class="bilgi gizli kul-kutu" id="kul-kutu"><span id="kul-ad"></span><button id="kul-cikis" title="Oturumu kapat">Çıkış</button></div>
@@ -329,22 +385,25 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
     <div class="ust"><h1>Bugün</h1><span class="alt" id="b-tarih"></span>
       <div class="sag"><div class="gun-sec"><button class="d kucuk" id="b-onceki" title="Önceki gün">‹</button><button class="d kucuk" id="b-btn-bugun">Bugün</button><button class="d kucuk" id="b-btn-dun">Dün</button>
         <input type="date" id="b-tarih-sec" title="Tarih seç" aria-label="Tarih seç"><button class="d kucuk" id="b-sonraki" title="Sonraki gün">›</button></div><span class="soluk" id="b-son"></span></div></div>
-    <div class="kpi" id="b-kpi"></div>
+    <div class="kpi kpi-mini" id="b-kpi"></div>
     <div id="b-nobet"></div>
-    <div class="bugun-ust">
-      <div class="kart" id="k-dikkat"><h2><i data-ik="uyari"></i>Dikkat edilecekler</h2><div id="a-dikkat"></div></div>
-      <div class="izgara" style="align-content:start">
-        <div class="kart"><h2><i data-ik="personel"></i><span id="a-kat-baslik">Şu an içeride · kategoriye göre</span></h2><div id="a-kategori"></div></div>
-        <div class="kart" id="k-yaklasan"><h2><i data-ik="takvim"></i>Yaklaşanlar</h2><div id="a-yaklasan"></div></div>
+    <div class="bugun-dash">
+      <div class="kart" id="k-kategori"><h2><i data-ik="personel"></i><span id="a-kat-baslik">Şu an içeride · kategoriye göre</span></h2><div id="a-kategori"></div></div>
+      <div class="kart" id="b-liste-kart">
+        <h2 id="b-liste-baslik">Bugün gelenler / gelmeyenler <span class="sag"><input type="search" id="b-ara" placeholder="İsim ara" style="width:150px" aria-label="İsim ara"></span></h2>
+        <div class="sek" id="b-sek" role="tablist"></div>
+        <div class="tablo" id="b-tablo"></div>
       </div>
     </div>
-    <div class="kart" style="margin-bottom:14px" id="b-liste-kart">
-      <h2 id="b-liste-baslik">Bugün gelenler <span class="sag"><span id="b-kat-chip" class="gizli b-sg"></span> <input type="search" id="b-ara" placeholder="İsim ara" style="width:160px"></span></h2>
-      <div class="tablo" id="b-tablo"></div>
-    </div>
-    <div class="yan-yana">
-      <div class="kart" id="k-akis"><h2><i data-ik="saat"></i><span id="a-akis-baslik">Canlı okutma akışı</span></h2><div id="a-akis"></div></div>
-      <div class="kart"><h2><i data-ik="grafik"></i>Bu ayın özeti</h2><div id="a-ay"></div></div>
+  </section>
+
+  <!-- ================= BİLDİRİMLER ================= -->
+  <section data-sayfa="bildirimler" class="gizli" id="s-bildirimler">
+    <div class="ust"><h1>Bildirimler</h1><span class="alt" id="bld-tarih"></span></div>
+    <p class="bld-giris">Dikkat gerektiren durumlar burada toplanır. Yeni bir şey çıkınca yalnızca menüdeki rozet güncellenir; açılır pencere ya da ses yoktur.</p>
+    <div class="bugun-ust">
+      <div class="kart" id="k-dikkat"><h2><i data-ik="uyari"></i>Dikkat edilecekler</h2><div id="a-dikkat"></div></div>
+      <div class="kart" id="k-yaklasan"><h2><i data-ik="takvim"></i>Yaklaşanlar</h2><div id="a-yaklasan"></div></div>
     </div>
   </section>
 
@@ -642,6 +701,7 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
       <div class="kart"><h2>Son okuma turları</h2><div class="tablo" id="sis-turlar"></div></div>
       <div class="kart"><h2>Durum</h2><div id="sis-bilgi"></div></div>
     </div>
+    <div class="kart" style="margin-top:14px" id="k-akis"><h2><i data-ik="saat"></i><span id="a-akis-baslik">Canlı okutma akışı</span></h2><div id="a-akis"></div></div>
     <div class="kart" style="margin-top:14px" id="gunc-kart">
       <h2><i data-ik="yedek"></i>Güncelleme <span class="sag"><button class="d kucuk" id="gunc-kontrol">Kontrol et</button> <button class="d ana kucuk" id="gunc-uygula">Şimdi güncelle</button></span></h2>
       <div id="gunc-bilgi" class="soluk">Kontrol ediliyor…</div>
@@ -763,6 +823,7 @@ const IKON = {
   duzelt: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/>',
   ara: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   puantaj: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
+  zil: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
 const ikon = (ad, boy = 18) => `<svg class="ik" width="${boy}" height="${boy}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IKON[ad] || ""}</svg>`;
 document.querySelectorAll("[data-ik]").forEach(el => el.innerHTML = ikon(el.dataset.ik, el.dataset.ik === "logo" ? 17 : 18));
@@ -886,17 +947,19 @@ function donemCiz() {
 donemHesapla();
 
 // ===================================================================== yönlendirme
-const SAYFA = {puantaj: yuklePuantaj, bugun: yukleBugun, personel: yuklePersonel, kisi: yukleKisi, nobet: () => altSec("nobet", altAktif("nobet")),
+const SAYFA = {puantaj: yuklePuantaj, bugun: yukleBugun, bildirimler: yukleBildirimler, personel: yuklePersonel, kisi: yukleKisi, nobet: () => altSec("nobet", altAktif("nobet")),
   rapor: () => altSec("rapor", altAktif("rapor")), ayarlar: yukleAyar, sistem: yukleSistem, izin: () => altSec("izin", altAktif("izin") === "bakiye" && !oz("izin_bakiye") ? "kayit" : altAktif("izin"))};
 function rota() {
   const h = (location.hash || "#bugun").slice(1).split("/");
   let s = h[0] in SAYFA ? h[0] : "bugun";
   if (s === "personel" && h[1]) s = "kisi";
   if ((s === "nobet" && !oz("nobet")) || (s === "izin" && !oz("izin")) || (s === "puantaj" && !oz("puantaj"))) { location.hash = "#bugun"; return; }  // kapalı özellik
+  document.body.dataset.sayfa = s;
   $$("main section").forEach(x => x.classList.toggle("gizli", x.dataset.sayfa !== s));
   $$("aside nav a").forEach(a => a.classList.toggle("aktif", a.dataset.r === (s === "kisi" ? "personel" : s)));
   donemCiz();
   Promise.resolve(SAYFA[s](h[1])).catch(e => console.error(e));
+  if (s !== "bugun" && s !== "bildirimler" && !(ANA && Date.now() - ANA_ZAMAN < 30000)) anaGetir().catch(() => {});  // menü rozeti için
   if (s === "ayarlar" && h[1] && document.querySelector(`[data-altgrup=ayar] [data-alt="${h[1]}"]`)) altSec("ayar", h[1]);
 }
 window.addEventListener("hashchange", () => { rota(); window.scrollTo(0, 0); });
@@ -920,20 +983,20 @@ function cubukGrafik(veri, seriler, opt = {}) {
 }
 
 // ===================================================================== BUGÜN
-let BUGUN = null, bFiltre = "gelen", bKat = null, ANA = null, bGun = null;  // bGun: null = bugün, "YYYY-AA-GG" = geçmiş gün
+let BUGUN = null, bFiltre = "gelen", ANA = null, ANA_ZAMAN = 0, bGun = null, bAcikKat = null;  // bGun: null = bugün, "YYYY-AA-GG" = geçmiş gün; bAcikKat: açık kategori akordeonu
 const DK_ACIK = new Set();
 const gunKaydir = (iso, n) => { const t = new Date(iso + "T12:00"); t.setDate(t.getDate() + n); return isoGun(t); };
-const bFiltreVarsayilan = () => bGun ? "hepsi" : "gelen";
 let BUGUN_SURUM = 0;
+async function anaGetir() { const a = await api("/api/ana"); ANA = a; ANA_ZAMAN = Date.now(); rozetCiz(); return a; }
 async function yukleBugun(arg) {
   const bu = ++BUGUN_SURUM;
   const yeniGun = arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) && arg < bugun() ? arg : null;
   if (arg && !yeniGun && /^\d{4}-\d{2}-\d{2}$/.test(arg)) { location.replace("#bugun"); return; }  // bugün/gelecek: bugün görünümü
-  if (yeniGun !== bGun) { bGun = yeniGun; bFiltre = bFiltreVarsayilan(); bKat = null; }
+  if (yeniGun !== bGun) { bGun = yeniGun; bFiltre = "gelen"; bAcikKat = null; }
   $("#s-bugun").classList.toggle("gecmis", !!bGun);
-  const [d, ana] = await Promise.all([api("/api/bugun" + (bGun ? "?tarih=" + bGun : "")), api("/api/ana").catch(() => null)]);
+  const [d] = await Promise.all([api("/api/bugun" + (bGun ? "?tarih=" + bGun : "")), anaGetir().catch(() => null)]);
   if (bu !== BUGUN_SURUM) return;  // gun degisti ya da daha yeni bir yukleme basladi: bayat yaniti cizme
-  BUGUN = d; ANA = ana;
+  BUGUN = d;
   const t = new Date(d.tarih + "T12:00"), dun = d.tarih === gunKaydir(bugun(), -1);
   $("#b-tarih").innerHTML = bGun ? `${dun ? "Dün · " : ""}${t.getDate()} ${AYLAR[t.getMonth()]}${dun ? "" : " " + t.getFullYear()} ${GUNLER[t.getDay()]} <span class="e sari">geçmiş gün</span>` +
       (d.kapali ? ` · <span class="e">Mağaza kapalı: ${esc(d.kapali)}</span>` : "") :
@@ -945,7 +1008,14 @@ async function yukleBugun(arg) {
   bugunCiz();
   anaCiz();
   const n = d.nobet[0];
-  $("#b-nobet").innerHTML = n && oz("nobet") ? `<div style="margin-bottom:14px">${nobetKarti(n, bGun ? "Nöbet" : "Bugünkü nöbet")}</div>` : "";
+  $("#b-nobet").innerHTML = n && oz("nobet") ? nobetSerit(n, bGun ? "Nöbet" : "Bugünkü nöbet") : "";
+}
+// cumartesi nöbeti: tek satırlık şerit (ayrıntı Nöbet sayfasında)
+function nobetSerit(g, baslik) {
+  const yok = g.satirlar.filter(s => !["GELDİ", "İZİNLİ", "KAPALI"].includes(s.durum)).map(s => s.ad);
+  return `<a class="nobet-serit" href="#nobet" style="color:inherit" title="${esc(yok.join(", "))}"><b>${esc(baslik)}</b><span class="soluk">${tarihTR(g.tarih)}</span>` +
+    `<span class="e ${g.gelmedi ? "kirmizi" : "yesil"}">${g.geldi}/${g.planli} geldi</span>` +
+    (yok.length ? `<span class="soluk">gelmeyen:</span><span class="ns-ad kirmizi-y">${esc(yok.join(", "))}</span>` : `<span class="soluk">hepsi tamam</span>`) + `</a>`;
 }
 const gunaGit = iso => { location.hash = iso && iso < bugun() ? "#bugun/" + iso : "#bugun"; };
 $("#b-btn-bugun").onclick = () => gunaGit(null);
@@ -994,43 +1064,100 @@ document.addEventListener("click", async e => {
 });
 function kategoriCiz(liste, gecmis) {
   $("#a-kat-baslik").textContent = gecmis ? "Gelen / beklenen · kategoriye göre" : "Şu an içeride · kategoriye göre";
-  $("#a-kategori").innerHTML = liste.length ? liste.map(k => {
-    const n = gecmis ? k.gelen : k.icerde;
+  const kap = $("#a-kategori"), st = kap.scrollTop;
+  if (bAcikKat !== null && !liste.some(k => k.kategori === bAcikKat)) bAcikKat = null;
+  kap.innerHTML = liste.length ? liste.map(k => {
+    const n = gecmis ? k.gelen : k.icerde, acik = k.kategori === bAcikKat;
     const renk = k.beklenen > 0 && n === 0 ? "kirmizi" : n < k.beklenen ? "sari" : "yesil";
     const yuzde = k.beklenen > 0 ? Math.min(100, Math.round(n / k.beklenen * 100)) : (n > 0 ? 100 : 0);
     const uz = k.uzun && !gecmis ? `<span class="uz-ikon" title="${k.uzun} kişi ${k.uzun_esik}+ gündür okutmuyor">${ikon("uyari", 15)}</span>` : "";
-    return `<div class="kat-satir" data-bkat="${esc(k.kategori)}" title="Günün listesini bu kategoriye göre süz"><span>${esc(k.ad)} <span class="soluk">· toplam ${k.toplam}${gecmis ? "" : ` · bugün gelen ${k.gelen}`}</span>${uz}</span>` +
-      `<b class="${renk}-y">${n} / ${k.beklenen}</b><div class="bar"><i style="width:${yuzde}%;background:var(--${renk})"></i></div></div>`;
+    return `<div class="kat-oge${acik ? " acik" : ""}" data-ko="${esc(k.kategori)}"><div class="kat-satir" data-bkat="${esc(k.kategori)}" role="button" tabindex="0" aria-expanded="${acik}" title="Kişileri göster / gizle">` +
+      `<span><span class="kv" aria-hidden="true">›</span> ${esc(k.ad)} <span class="soluk">· toplam ${k.toplam}${gecmis ? "" : ` · bugün gelen ${k.gelen}`}</span>${uz}</span>` +
+      `<b class="${renk}-y">${n} / ${k.beklenen}</b><div class="bar"><i style="width:${yuzde}%;background:var(--${renk})"></i></div></div>` +
+      `<div class="kat-detay"><div class="kat-ic">${acik ? katDetay(k, gecmis) : ""}</div></div></div>`;
   }).join("") : `<p class="soluk" style="margin:0">Bu gün için veri yok</p>`;
+  kap.scrollTop = st;
 }
-function ayCiz(a) {
-  const liste = (l, birim) => l.map(x => `<a href="#personel/${x.kisi_no}" class="dk-satir" style="color:inherit"><span>${esc(x.ad)}</span><b class="${birim === "kez" ? "sari-y" : "kirmizi-y"}">${x.adet} ${birim}${x.dk ? " · " + sureYaz(x.dk) : ""}${x.giris_yok !== undefined ? ` <span class="soluk" style="font-weight:400">(${x.giris_yok} giriş, ${x.cikis_yok} çıkış)</span>` : ""}</b></a>`).join("") || `<p class="soluk" style="margin:0 0 6px">Yok</p>`;
-  $("#a-ay").innerHTML = `<div class="dk-grup"><h3>En çok geç kalan 5 kişi</h3>${liste(a.ay.gec, "kez")}</div><div class="dk-grup"><h3>En çok okutma eksiği olan 5 kişi</h3>${liste(a.ay.eksik, "gün")}</div>`;
+// kategori akordeonu: kişiler duruma göre gruplanır (gelmeyen / izinli / geç / içeride ya da çıkmış / beklenmiyor)
+function katDetay(k, gecmis) {
+  const izOk = oz("izin"), tarih = BUGUN ? BUGUN.tarih : bugun();
+  const GR = gecmis ? [["gelmedi", "Gelmeyenler", "kirmizi"], ["izinli", "İzinliler", "turkuaz"], ["gec", "Geç gelenler", "sari"], ["gelen", "Gelenler", "yesil"], ["beklenmiyor", "O gün beklenmiyordu", "soluk"]]
+    : [["gelmedi", "Gelmeyenler", "kirmizi"], ["izinli", "İzinliler", "turkuaz"], ["gec", "Geç gelenler", "sari"], ["bekleniyor", "Henüz gelmedi (mesai saati gelmedi)", "gri"],
+       ["icerde", "İçeride", "mavi"], ["cikmis", "Çıkmış", "yesil"], ["beklenmiyor", "Bugün beklenmiyor", "soluk"]];
+  const kl = k.kisiler || [];
+  const bilgi = x => {
+    if (x.durum === "gelmedi") return `<span class="soluk">mesai ${esc(x.mesai || "")}</span>${okutmuyorEtiket(x)}` + (izOk ? `<button class="d kucuk" data-bgun-izin="${x.kisi_no}|${tarih}">İzin gir</button>` : "");
+    if (x.durum === "izinli") return `<span class="e turkuaz">${esc(x.izin || "İzinli")}</span>`;
+    if (x.durum === "gec") return `<span>giriş ${esc(x.giris)}</span><b class="sari-y">${sureYaz(x.gec_dk)} geç</b>`;
+    if (x.durum === "bekleniyor") return `<span>mesai ${esc(x.mesai || "")}</span>`;
+    if (x.durum === "icerde") return `<span>giriş ${esc(x.giris)}</span>`;
+    if (x.durum === "cikmis" || x.durum === "gelen") return `<span>${esc(x.giris)}${x.cikis ? " – " + esc(x.cikis) : ""}</span>`;
+    return `<span>${esc(x.neden || "")}</span>`;
+  };
+  const html = GR.map(([d, ad, renk]) => { const l = kl.filter(x => x.durum === d); if (!l.length) return "";
+    return `<div class="kd-grup kd-g-${renk}" data-grup="${d}"><h4>${ad}<small>(${l.length})</small></h4>` +
+      l.map(x => `<div class="kd-satir"><span>${kisiLink(x.kisi_no, x.ad)}</span><span class="kd-bilgi">${bilgi(x)}</span></div>`).join("") + `</div>`; }).join("");
+  return `<div class="kd">${html || `<p class="soluk" style="margin:6px 0 0">Kişi yok</p>`}</div>`;
 }
-function anaCiz() {
-  if (bGun && BUGUN) { kategoriCiz(BUGUN.kategori || [], true); if (ANA) ayCiz(ANA); return; }
-  if (!ANA) return;
-  const a = ANA, dz = oz("duzeltme"), iz = oz("izin");
-  // ---- dikkat edilecekler
+function katDegistir(oge) {
+  const kap = $("#a-kategori"), key = oge.dataset.ko, onceki = kap.querySelector(".kat-oge.acik");
+  if (onceki) { onceki.classList.remove("acik"); onceki.querySelector(".kat-satir").setAttribute("aria-expanded", "false");
+    const ic = onceki.querySelector(".kat-ic"); setTimeout(() => { if (!onceki.classList.contains("acik")) ic.innerHTML = ""; }, 400); }
+  if (onceki === oge) { bAcikKat = null; return; }
+  const liste = (bGun ? BUGUN && BUGUN.kategori : ANA && ANA.kategori) || [], k = liste.find(x => x.kategori === key); if (!k) return;
+  oge.querySelector(".kat-ic").innerHTML = katDetay(k, !!bGun);
+  void oge.offsetHeight;  // animasyon için başlangıç yüksekliğini sabitle
+  oge.classList.add("acik"); oge.querySelector(".kat-satir").setAttribute("aria-expanded", "true"); bAcikKat = key;
+  setTimeout(() => { const ust = oge.offsetTop - 4; if (Math.abs(kap.scrollTop - ust) > 2) kap.scrollTo({top: Math.max(0, ust), behavior: "smooth"}); }, 320);
+}
+document.addEventListener("keydown", e => { const h = e.target.closest && e.target.closest(".kat-satir[data-bkat]"); if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); katDegistir(h.closest(".kat-oge")); } });
+
+// ---- Bildirimler: "görüldü" imzaları tarayıcıda tutulur; menü rozeti yalnız yeni öğeleri sayar
+const BLD_ANAHTAR = "bildirim_goruldu";
+let BLD_BELLEK = new Set(), BLD_YENI = new Set();
+const bldGorulen = () => { try { const j = JSON.parse(localStorage.getItem(BLD_ANAHTAR) || "[]"); if (Array.isArray(j)) return new Set(j.concat([...BLD_BELLEK])); } catch (e) {} return new Set(BLD_BELLEK); };
+function bldOgeler(a) {
+  const dk = a.dikkat, l = [];
+  dk.uzun.forEach(u => l.push(`uzun:${u.kisi_no}:${u.son_okutma || ""}`));
+  dk.dun_cikis_yok.forEach(x => l.push(`dcy:${x.kisi_no}:${x.tarih}`));
+  dk.dun_giris_yok.forEach(x => l.push(`dgy:${x.kisi_no}:${x.tarih}`));
+  dk.tanimsiz.forEach(x => l.push(`tan:${x.kart}`));
+  return l;
+}
+function rozetCiz() {
+  const r = $("#nav-rozet"); if (!r) return;
+  const n = ANA ? bldOgeler(ANA).filter(i => !bldGorulen().has(i)).length : 0;
+  r.textContent = n > 99 ? "99+" : n; r.classList.toggle("gizli", !n); r.title = n ? `${n} yeni bildirim` : "";
+}
+function bldGoruldu(a) {
+  const l = bldOgeler(a); BLD_BELLEK = new Set(l);
+  try { localStorage.setItem(BLD_ANAHTAR, JSON.stringify(l)); } catch (e) {}
+  rozetCiz();
+}
+async function yukleBildirimler() { const a = await anaGetir(); bildirimCiz(a); }
+function bildirimCiz(a) {
+  if (!a) return;
+  const g = bldGorulen(), yeni = new Set(bldOgeler(a).filter(i => !g.has(i)));
+  const yn = i => yeni.has(i) ? ` <span class="e mavi">yeni</span>` : "";
+  const dz = oz("duzeltme"), iz = oz("izin");
   const gr = (id, baslik, satirlar, sinif = "") => !satirlar.length ? "" : `<div class="dk-grup ${sinif}"><h3>${baslik} (${satirlar.length})</h3>${(DK_ACIK.has(id) ? satirlar : satirlar.slice(0, 8)).join("")}` +
     (satirlar.length > 8 && !DK_ACIK.has(id) ? `<button class="d kucuk" data-dk-hepsi="${id}">Tümünü göster (${satirlar.length})</button>` : "") + `</div>`;
   const dk = a.dikkat, dun = dk.dun_tarih === isoGun(new Date(Date.now() - 864e5)) ? "Dün" : (dk.dun_tarih ? tarihTR(dk.dun_tarih) : "Dün");
+  $("#bld-tarih").textContent = tarihTR(a.tarih);
   const html = [
-    gr("uzun", `Uzun süredir okutma yok · işten mi ayrıldı?`, dk.uzun.map(u => `<div class="dk-satir" data-git="${u.kisi_no}"><span>${kisiLink(u.kisi_no, u.ad)}` +
+    gr("uzun", `Uzun süredir okutma yok · işten mi ayrıldı?`, dk.uzun.map(u => `<div class="dk-satir" data-git="${u.kisi_no}"><span>${kisiLink(u.kisi_no, u.ad)}${yn(`uzun:${u.kisi_no}:${u.son_okutma || ""}`)}` +
       `${u.kategori ? ` <span class="e mavi">${esc(u.kategori)}</span>` : ""}<br><span class="soluk">${uzunBilgi(u)}</span></span>${uzunDugmeler(u)}</div>`), "dk-uzun"),
-    gr("dun", `${dun} çıkış okutmayanlar`, dk.dun_cikis_yok.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)} <span class="soluk">giriş ${x.giris}</span></span>` +
+    gr("dun", `${dun} çıkış okutmayanlar`, dk.dun_cikis_yok.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)}${yn(`dcy:${x.kisi_no}:${x.tarih}`)} <span class="soluk">giriş ${x.giris}</span></span>` +
       (dz ? `<button class="d kucuk" data-dk-duzelt="${x.kisi_no}|${x.tarih}|${esc(x.mesai_cikis || "")}">Düzelt</button>` : "") + `</div>`)),
-    gr("dun_giris", `${dun} giriş okutmayanlar`, dk.dun_giris_yok.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)} <span class="soluk">çıkış ${x.cikis} · mesai girişi ${esc(x.mesai_giris)}</span></span>` +
+    gr("dun_giris", `${dun} giriş okutmayanlar`, dk.dun_giris_yok.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)}${yn(`dgy:${x.kisi_no}:${x.tarih}`)} <span class="soluk">çıkış ${x.cikis} · mesai girişi ${esc(x.mesai_giris)}</span></span>` +
       (dz ? `<button class="d kucuk" data-dk-duzelt="${x.kisi_no}|${x.tarih}|${esc(x.mesai_giris || "")}|g">Düzelt</button>` : "") + `</div>`)),
     gr("gelmeyen", "Mesai saati geçtiği halde gelmeyenler", dk.gelmeyen.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)} <span class="soluk">mesai ${esc(x.mesai)}</span>${okutmuyorEtiket(x)}</span>` +
       (iz ? `<button class="d kucuk" data-dk-izin="${x.kisi_no}">İzin gir</button>` : "") + `</div>`)),
-    gr("tanimsiz", "Adı bilinmeyen kart numaraları", dk.tanimsiz.map(x => `<div class="dk-satir"><span>Kart <b>${esc(x.kart)}</b> <span class="soluk">son okutma ${esc(x.son)} · ${x.sayi} okutma</span></span>` +
+    gr("tanimsiz", "Adı bilinmeyen kart numaraları", dk.tanimsiz.map(x => `<div class="dk-satir"><span>Kart <b>${esc(x.kart)}</b>${yn(`tan:${x.kart}`)} <span class="soluk">son okutma ${esc(x.son)} · ${x.sayi} okutma</span></span>` +
       `<button class="d kucuk ana" data-dk-tanimla="${x.kisi_no}">Tanımla</button></div>`)),
     iz ? gr("izin", "Bu hafta başlayan / biten izinler", dk.izinler.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)} <span class="soluk">${esc(x.tur)}${x.saatlik ? " " + x.saatlik : ""} · ` +
       `${x.bas === x.bit ? tarihTR(x.bas) : tarihTR(x.bas) + " – " + tarihTR(x.bit)} · ${x.baslayan && x.biten ? "başlıyor ve bitiyor" : x.baslayan ? "başlıyor" : "bitiyor"}</span></span></div>`)) : ""].join("");
-  $("#a-dikkat").innerHTML = html || `<p class="soluk" style="margin:0">Bugün dikkat edilecek bir şey yok 👍</p>`;
-  // ---- kategoriye gore
-  kategoriCiz(a.kategori, false);
+  $("#a-dikkat").innerHTML = html || `<p class="soluk" style="margin:0">Şu an dikkat edilecek bir şey yok 👍</p>`;
   // ---- yaklasanlar
   const y = a.yaklasan, par = [];
   if (oz("nobet") && y.nobet) par.push(`<div class="dk-grup"><h3>${tarihTR(y.nobet.tarih)} nöbet listesi (${y.nobet.kisiler.length})</h3>` +
@@ -1038,20 +1165,26 @@ function anaCiz() {
   if (iz && y.izinler.length) par.push(`<div class="dk-grup"><h3>Önümüzdeki 7 günde izinler (${y.izinler.length})</h3>` + y.izinler.map(x => `<div class="dk-satir"><span>${kisiLink(x.kisi_no, x.ad)} <span class="soluk">${esc(x.tur)}${x.saatlik ? " " + x.saatlik + " (saatlik)" : " (tam gün)"} · ` +
     `${x.bas === x.bit ? tarihTR(x.bas) : tarihTR(x.bas) + " – " + tarihTR(x.bit)}</span></span></div>`).join("") + `</div>`);
   $("#a-yaklasan").innerHTML = par.join("") || `<p class="soluk" style="margin:0">Yaklaşan nöbet ya da izin yok</p>`;
-  // ---- canli akis
+  if (location.hash.split("/")[0] === "#bildirimler") bldGoruldu(a);  // sayfa açıkken görülen her şey "görüldü" sayılır
+}
+function akisCiz(a) {
   $("#a-akis-baslik").textContent = a.akis.tarih === a.tarih ? "Canlı okutma akışı" : `Son okutmalar · ${tarihTR(a.akis.tarih)}`;
   $("#a-akis").innerHTML = a.akis.olaylar.map(o => `<div class="akis-satir"><span class="sa">${o.saat}</span>${kisiLink(o.kisi_no, o.ad)}<span class="e ${o.etiket === "giriş" ? "yesil" : "mor"}">${o.etiket}</span></div>`).join("") || `<p class="soluk" style="margin:0">Okutma yok</p>`;
-  ayCiz(a);
+}
+function anaCiz() {
+  const liste = bGun ? BUGUN && BUGUN.kategori : ANA && ANA.kategori;
+  if (!liste) { $("#a-kategori").innerHTML = `<p class="soluk" style="margin:0">Veri alınamadı</p>`; return; }
+  kategoriCiz(liste, !!bGun);
 }
 document.addEventListener("click", e => {
-  const h = e.target.closest("[data-dk-hepsi]"); if (h) { DK_ACIK.add(h.dataset.dkHepsi); anaCiz(); return; }
+  const h = e.target.closest("[data-dk-hepsi]"); if (h) { DK_ACIK.add(h.dataset.dkHepsi); bildirimCiz(ANA); return; }
   const d = e.target.closest("[data-dk-duzelt]");
   if (d) { const [k, t, m, g] = d.dataset.dkDuzelt.split("|"); duzeltmeAc({kisi_no: +k, tarih: t, saat: m, aciklama: g ? "Girişte okutmayı unuttu" : "Çıkışta okutmayı unuttu"}); return; }
   const i = e.target.closest("[data-dk-izin]"); if (i) { izinFormAc({kisi_no: +i.dataset.dkIzin, tarih: bugun()}); return; }
   const t = e.target.closest("[data-dk-tanimla]"); if (t) { pdAc({mod: "ekle", kisi_no: +t.dataset.dkTanimla, sonra: () => rota()}); return; }
-  const k = e.target.closest("[data-bkat]");
-  if (k) { bKat = {k: k.dataset.bkat, ad: k.querySelector("span").firstChild.textContent.trim()}; bFiltre = "gelen"; bugunCiz(); $("#b-liste-baslik").scrollIntoView({behavior: "smooth", block: "start"}); return; }
-  if (e.target.closest("#b-kat-temizle")) { bKat = null; bFiltre = bFiltreVarsayilan(); bugunCiz(); }
+  const k = e.target.closest(".kat-satir[data-bkat]");
+  if (k && !e.target.closest("a,button")) { katDegistir(k.closest(".kat-oge")); return; }
+  const sk = e.target.closest("[data-sek]"); if (sk) { bFiltre = sk.dataset.sek; bugunCiz(); }
 });
 function gunTablo(l, d) {
   const dz = oz("duzeltme"), iz = oz("izin");
@@ -1061,77 +1194,68 @@ function gunTablo(l, d) {
     l.map(s => [etiket(s.durum) + okutmuyorEtiket(s) + rozetler(s), kisiLink(s.kisi_no, s.ad), mesaiHucre(s), s.giris, s.cikis, s.sure, dkYaz(s.gec_dk, "sari-y"), dkYaz(s.erken_dk, "mor-y"), dugme(s)]),
     "Kayıt yok", {tikla: i => "#personel/" + l[i].kisi_no});
 }
-function bugunCizGecmis() {
-  const d = BUGUN, cy = d.satirlar.filter(x => x.durum === "ÇIKIŞ YOK");
-  const kartlar = [
-    {tikla: "gelen", deger: d.satirlar.length, ad: "Gelen", renk: "yesil", ikon: "gelen"},
-    {tikla: "gec", deger: d.gec.length, ad: "Geç kalan", renk: "sari", ikon: "gec", alt: d.gec.length ? `toplam ${sureYaz(d.gec.reduce((a, s) => a + s.gec_dk, 0))}` : ""},
-    {tikla: "erken", deger: d.erken.length, ad: "Erken çıkan", renk: "mor", ikon: "erken"},
-    {tikla: "giris_yok", deger: d.giris_yok.length, ad: "Giriş okutmayan", renk: "kirmizi", ikon: "uyari"},
-    {tikla: "cikis_yok", deger: cy.length, ad: "Çıkış okutmayan", renk: "kirmizi", ikon: "uyari"},
-    {tikla: "gelmeyen", deger: d.gelmeyen.length, ad: "Gelmeyen", renk: "kirmizi", ikon: "gelmeyen", alt: "o güne göre aktif personel"},
-    {tikla: "izinli", deger: d.izinli.length, ad: "İzinli", renk: "turkuaz", ikon: "izin"}].filter(k => k.tikla !== "izinli" || oz("izin"));
-  $("#b-kpi").innerHTML = kartlar.map(k => kpiKart(Object.assign(k, {secili: k.tikla === bFiltre}))).join("");
-  $$("#b-kpi [data-kpi]").forEach(b => b.onclick = () => { bFiltre = b.dataset.kpi; bugunCiz(); $("#b-liste-kart").scrollIntoView({behavior: "smooth", block: "start"}); });
-  const basliklar = {hepsi: "Günün listesi", gelen: "Gelenler", gec: "Geç kalanlar", erken: "Erken çıkanlar", giris_yok: "Giriş okutmayanlar", cikis_yok: "Çıkış okutmayanlar", gelmeyen: "Gelmeyenler", izinli: "İzinli olanlar"};
-  $("#b-liste-baslik").firstChild.textContent = basliklar[bFiltre] + " ";
-  const ara = $("#b-ara").value;
-  const uy = s => uyar(ara, s.ad, s.kisi_no, s.kart) && (!bKat || (s.kategori || "") === bKat.k);
-  const sg = [bFiltre !== "hepsi" ? basliklar[bFiltre] : "", bKat ? "Kategori: " + bKat.ad : ""].filter(Boolean);
-  $("#b-kat-chip").classList.toggle("gizli", !sg.length);
-  $("#b-kat-chip").innerHTML = sg.length ? `<span class="e mavi">Süzgeç: ${esc(sg.join(" · "))}</span> <a href="javascript:void 0" id="b-kat-temizle">Süzgeci kaldır</a>` : "";
-  if (bFiltre === "izinli") {
-    const l = d.izinli.filter(uy);
-    $("#b-tablo").innerHTML = tablo(["İzin", "Ad Soyad", "Açıklama", "O gün"], l.map(s => [`<span class="e turkuaz">${esc(s.izin)}</span>`, kisiLink(s.kisi_no, s.ad),
-      `<span class="soluk">${esc(s.aciklama)}</span>`, s.geldi ? `<span class="yesil-y">okuttu</span>` : `<span class="soluk">okutmadı</span>`]), "İzinli yok", {tikla: i => "#personel/" + l[i].kisi_no});
-    return;
+// KPI şeridi ve sekmeler aynı listeden beslenir
+function bugunKartlar(d) {
+  const toplamGec = d.gec.length ? `toplam ${sureYaz(d.gec.reduce((a, s) => a + s.gec_dk, 0))}` : "";
+  if (bGun) {
+    const cy = d.satirlar.filter(x => x.durum === "ÇIKIŞ YOK");
+    return [
+      {t: "gelen", n: d.satirlar.length, ad: "Gelen", sek: "Gelenler", renk: "yesil"},
+      {t: "gec", n: d.gec.length, ad: "Geç kalan", sek: "Geç kalanlar", renk: "sari", alt: toplamGec},
+      {t: "erken", n: d.erken.length, ad: "Erken çıkan", sek: "Erken çıkanlar", renk: "mor"},
+      {t: "giris_yok", n: d.giris_yok.length, ad: "Giriş okutmayan", sek: "Giriş okutmayan", renk: "kirmizi"},
+      {t: "cikis_yok", n: cy.length, ad: "Çıkış okutmayan", sek: "Çıkış okutmayan", renk: "kirmizi"},
+      {t: "gelmeyen", n: d.gelmeyen.length, ad: "Gelmeyen", sek: "Gelmeyenler", renk: "kirmizi", alt: "o güne göre aktif personel"},
+      {t: "izinli", n: d.izinli.length, ad: "İzinli", sek: "İzinli", renk: "turkuaz"}].filter(k => k.t !== "izinli" || oz("izin"));
   }
-  const kaynak = {hepsi: d.satirlar.concat(d.gelmeyen, d.izinli_satirlar), gelen: d.satirlar, gec: d.gec, erken: d.erken, giris_yok: d.giris_yok, cikis_yok: cy, gelmeyen: d.gelmeyen}[bFiltre] || d.satirlar;
-  $("#b-tablo").innerHTML = gunTablo(kaynak.filter(uy), d);
+  return [
+    {t: "icerde", n: d.icerde.length, ad: "Şu an içeride", sek: "İçeride", renk: "ana"},
+    {t: "gelen", n: d.satirlar.length, ad: "Bugün gelen", sek: "Gelenler", renk: "yesil"},
+    {t: "gec", n: d.gec.length, ad: "Geç kalan", sek: "Geç kalanlar", renk: "sari", alt: toplamGec},
+    {t: "erken", n: d.erken.length, ad: "Erken çıkan", sek: "Erken çıkanlar", renk: "mor"},
+    {t: "gelmeyen", n: d.gelmeyen.length, ad: "Gelmeyen", sek: "Gelmeyenler", renk: "kirmizi", alt: "kategori üyeleri + son 2 haftada çalışan"},
+    {t: "izinli", n: d.izinli.length, ad: "İzinli", sek: "İzinli", renk: "turkuaz"},
+    {t: "giris_yok", n: d.giris_yok.length, ad: "Giriş okutmadı", sek: "Giriş okutmadı", renk: "kirmizi", alt: "tek okutma, mesai ortasından sonra"}]
+    .filter(k => (k.t !== "izinli" || oz("izin")) && (k.t !== "giris_yok" || k.n || bFiltre === "giris_yok"));
 }
 function bugunCiz() {
-  if (bGun) return bugunCizGecmis();
-  const d = BUGUN;
-  const kartlar = [
-    {tikla: "icerde", deger: d.icerde.length, ad: "Şu an içeride", renk: "ana", ikon: "icerde"},
-    {tikla: "gelen", deger: d.satirlar.length, ad: "Bugün gelen", renk: "yesil", ikon: "gelen"},
-    {tikla: "gec", deger: d.gec.length, ad: "Geç kalan", renk: "sari", ikon: "gec", alt: d.gec.length ? `toplam ${sureYaz(d.gec.reduce((a, s) => a + s.gec_dk, 0))}` : ""},
-    {tikla: "erken", deger: d.erken.length, ad: "Erken çıkan", renk: "mor", ikon: "erken"},
-    {tikla: "gelmeyen", deger: d.gelmeyen.length, ad: "Gelmeyen", renk: "kirmizi", ikon: "gelmeyen", alt: "kategori üyeleri + son 2 haftada çalışan"},
-    {tikla: "izinli", deger: d.izinli.length, ad: "İzinli", renk: "turkuaz", ikon: "izin"},
-    {tikla: "giris_yok", deger: d.giris_yok.length, ad: "Giriş okutmadı", renk: "kirmizi", ikon: "uyari", alt: "tek okutma, mesai ortasından sonra"}]
-    .filter(k => (k.tikla !== "izinli" || oz("izin")) && (k.tikla !== "giris_yok" || d.giris_yok.length || bFiltre === "giris_yok"));
-  if (bFiltre === "izinli" && !oz("izin")) bFiltre = "gelen";
-  $("#b-kpi").innerHTML = kartlar.map(k => kpiKart(Object.assign(k, {secili: k.tikla === bFiltre}))).join("");
-  $$("#b-kpi [data-kpi]").forEach(b => b.onclick = () => { bFiltre = b.dataset.kpi; bugunCiz(); $("#b-liste-kart").scrollIntoView({behavior: "smooth", block: "start"}); });
-  const basliklar = {icerde: "Şu an içeride", gelen: "Bugün gelenler", gec: "Geç kalanlar", erken: "Erken çıkanlar", gelmeyen: "Gelmeyenler", izinli: "Bugün izinli olanlar", giris_yok: "Giriş okutmayanlar"};
-  $("#b-liste-baslik").firstChild.textContent = basliklar[bFiltre] + " ";
-  const ara = $("#b-ara").value;
-  const uy = s => uyar(ara, s.ad, s.kisi_no, s.kart) && (!bKat || (s.kategori || "") === bKat.k);
-  const sg = [bFiltre !== "gelen" ? basliklar[bFiltre] : "", bKat ? "Kategori: " + bKat.ad : ""].filter(Boolean);
-  $("#b-kat-chip").classList.toggle("gizli", !sg.length);
-  $("#b-kat-chip").innerHTML = sg.length ? `<span class="e mavi">Süzgeç: ${esc(sg.join(" · "))}</span> <a href="javascript:void 0" id="b-kat-temizle">Süzgeci kaldır</a>` : "";
+  const d = BUGUN, kartlar = bugunKartlar(d);
+  if (!kartlar.some(k => k.t === bFiltre)) bFiltre = "gelen";
+  $("#b-kpi").innerHTML = kartlar.map(k => `<button class="k${k.t === bFiltre ? " secili" : ""}" style="--renk:var(--${k.renk})" data-kpi="${k.t}"${k.alt ? ` title="${esc(k.alt)}"` : ""}><b>${k.n}</b><span>${k.ad}</span></button>`).join("");
+  $$("#b-kpi [data-kpi]").forEach(b => b.onclick = () => { bFiltre = b.dataset.kpi; bugunCiz(); });
+  $("#b-sek").innerHTML = kartlar.map(k => `<button role="tab" class="${k.t === bFiltre ? "aktif" : ""}" style="--renk:var(--${k.renk})" data-sek="${k.t}" aria-selected="${k.t === bFiltre}">${k.sek}<small>${k.n}</small></button>`).join("");
+  $("#b-liste-baslik").firstChild.textContent = (bGun ? "O gün gelenler / gelmeyenler" : "Bugün gelenler / gelmeyenler") + " ";
+  listeCiz();
+}
+function listeCiz() {
+  const d = BUGUN, ara = $("#b-ara").value, uy = s => uyar(ara, s.ad, s.kisi_no, s.kart), tk = i => l => "#personel/" + l[i].kisi_no;
+  const iz = oz("izin"), dz = oz("duzeltme");
+  const izBtn = s => iz ? `<button class="d kucuk" data-bgun-izin="${s.kisi_no}|${d.tarih}">İzin gir</button>` : "";
   if (bFiltre === "izinli") {
     const l = d.izinli.filter(uy);
-    $("#b-tablo").innerHTML = tablo(["İzin", "Ad Soyad", "Açıklama", "Bugün"], l.map(s => [`<span class="e turkuaz">${esc(s.izin)}</span>`, kisiLink(s.kisi_no, s.ad),
-      `<span class="soluk">${esc(s.aciklama)}</span>`, s.geldi ? `<span class="yesil-y">okuttu</span>` : `<span class="soluk">okutmadı</span>`]),
-      "Bugün izinli yok", {tikla: i => "#personel/" + l[i].kisi_no});
+    $("#b-tablo").innerHTML = tablo(["İzin", "Ad Soyad", "Açıklama", bGun ? "O gün" : "Bugün"], l.map(s => [`<span class="e turkuaz">${esc(s.izin)}</span>`, kisiLink(s.kisi_no, s.ad),
+      `<span class="soluk">${esc(s.aciklama)}</span>`, s.geldi ? `<span class="yesil-y">okuttu</span>` : `<span class="soluk">okutmadı</span>`]), bGun ? "İzinli yok" : "Bugün izinli yok", {tikla: i => "#personel/" + l[i].kisi_no});
     return;
   }
-  if (bFiltre === "gelmeyen") {
+  if (bFiltre === "gelmeyen" && !bGun) {
     const l = d.gelmeyen.filter(uy);
-    $("#b-tablo").innerHTML = tablo(["Durum", "Ad Soyad", "Kategori", "Mesai"], l.map(s => [etiket("GELMEDİ"), kisiLink(s.kisi_no, s.ad), esc(s.kategori), `<span class="soluk">${s.mesai}</span>${okutmuyorEtiket(s)}`]),
+    $("#b-tablo").innerHTML = tablo(["Durum", "Ad Soyad", "Kategori", "Mesai", ""], l.map(s => [etiket("GELMEDİ"), kisiLink(s.kisi_no, s.ad), esc(s.kategori), `<span class="soluk">${s.mesai}</span>${okutmuyorEtiket(s)}`, izBtn(s)]),
       "Gelmeyen yok", {tikla: i => "#personel/" + l[i].kisi_no});
     return;
   }
+  if (bGun) {
+    const cy = d.satirlar.filter(x => x.durum === "ÇIKIŞ YOK");
+    const kaynak = {gelen: d.satirlar, gec: d.gec, erken: d.erken, giris_yok: d.giris_yok, cikis_yok: cy, gelmeyen: d.gelmeyen}[bFiltre] || d.satirlar;
+    $("#b-tablo").innerHTML = gunTablo(kaynak.filter(uy), d);
+    return;
+  }
   const l = (bFiltre === "gelen" ? d.satirlar : d[bFiltre]).filter(uy);
-  const dz = oz("duzeltme");
   $("#b-tablo").innerHTML = tablo(["Durum", "Ad Soyad", "Mesai", "Giriş", "Çıkış", "Süre", "Geç", "Erken"].concat(dz ? [""] : []),
     l.map(s => [etiket(s.durum) + rozetler(s), kisiLink(s.kisi_no, s.ad), mesaiHucre(s), s.giris, s.cikis, s.sure, dkYaz(s.gec_dk, "sari-y"), dkYaz(s.erken_dk, "mor-y")]
       .concat(dz ? [cikisEkleDugme(s, d.tarih)] : [])),
     "Kayıt yok", {tikla: i => "#personel/" + l[i].kisi_no});
 }
-$("#b-ara").oninput = () => BUGUN && bugunCiz();
+$("#b-ara").oninput = () => BUGUN && listeCiz();
 // "ÇIKIŞ YOK" (ya da mesai bitmiş ve hâlâ içeride) satırlarına hızlı çıkış ekleme
 function cikisEkleDugme(s, tarih) {
   const bitis = ((s.mesai || "").split("-")[1] || "").trim(), an = new Date();
@@ -2115,6 +2239,7 @@ $("#yn-modal").addEventListener("click", e => { if (e.target.id === "yn-modal" |
 // ===================================================================== SİSTEM
 async function yukleSistem() {
   guncellemeYukle(false);
+  anaGetir().then(akisCiz).catch(() => {});
   const d = await api("/api/durum");
   const t = d.son_basarili_tur;
   $("#sis-bilgi").innerHTML = tablo(["Bilgi", "Değer"], [
@@ -2194,7 +2319,11 @@ const g0 = bugun();
 $("#r-bas").value = g0.slice(0, 8) + "01"; $("#r-bit").value = g0; $("#n-ay").value = g0.slice(0, 7); $("#i-ay").value = g0.slice(0, 7);
 personelDoldur().catch(() => {});
 ustDurum().then(rota);  // özellik anahtarları gelmeden menü/sayfa çizilmesin
-setInterval(() => { ustDurum(); if (!$('[data-sayfa="bugun"]').classList.contains("gizli") && !bGun) yukleBugun(); }, 60000);  // otomatik yenileme sadece bugün görünümünde
+setInterval(() => { ustDurum();
+  if (!$('[data-sayfa="bugun"]').classList.contains("gizli")) { if (!bGun) yukleBugun(); }  // otomatik yenileme sadece bugün görünümünde
+  else if (!$('[data-sayfa="bildirimler"]').classList.contains("gizli")) yukleBildirimler().catch(() => {});
+  else anaGetir().catch(() => {});  // menü rozeti
+}, 60000);
 </script>
 </body>
 </html>

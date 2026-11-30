@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.12.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.13.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -1221,17 +1221,46 @@ def gecmis_gun_ozeti(gd):
     # kategoriye gore: gelen / beklenen (o gun)
     beklenen = {k for k in aday if k in per and mc.beklenen_gun_mu(k, gd, k in nobetliler)}
     gel = {x["kisi_no"] for x in satirlar if not x["silindi"]}
+    sat_k = {x["kisi_no"]: x for x in satirlar}
+    gm_k = {x["kisi_no"]: x for x in gelmeyen}
+    iz_k = {x["kisi_no"]: x for x in izinli}
     kat = {}
     for k in beklenen | gel | {k for k in akt if k in per}:
         ad = mc.kategori_adi(k)
-        d = kat.setdefault(ad, {"kategori": ad, "ad": ad or "Kategorisiz", "beklenen": 0, "gelen": 0, "icerde": 0, "toplam": 0, "uzun": 0, "uzun_esik": esik})
+        d = kat.setdefault(ad, {"kategori": ad, "ad": ad or "Kategorisiz", "beklenen": 0, "gelen": 0, "icerde": 0, "toplam": 0, "uzun": 0, "uzun_esik": esik, "kisiler": []})
         d["beklenen"] += 1 if k in beklenen else 0
         d["gelen"] += 1 if k in gel else 0
         d["toplam"] += 1 if k in akt else 0
+        d["kisiler"].append(_kat_kisi(k, per, mc, gd, k in gel, sat_k.get(k), gm_k.get(k), iz_k.get(k), k in beklenen, k in aday, False))
+    for d in kat.values():
+        d["kisiler"].sort(key=lambda x: x["ad"])
     return {"tarih": g, "gecmis": True, "satirlar": satirlar, "gelmeyen": gelmeyen, "izinli": izinli, "izinli_satirlar": izinli_satir, "icerde": [],
             "giris_yok": [s for s in satirlar if s["durum"] == "GİRİŞ YOK"], "gec": [s for s in satirlar if s["gec_dk"]],
             "erken": [s for s in satirlar if s["erken_dk"]], "nobet": nobet_durumu(g, g), "kapali": mc.kapali_mi(gd),
             "kategori": sorted(kat.values(), key=lambda x: (x["kategori"] == "", x["ad"]))}
+
+
+def _kat_kisi(k, per, mc, gd, geldi, satir, gm, iz, beklenen, aday, bugun_mu, icerde=False):
+    """Kategori akordeonu icin kisinin o gunku durumu (yalniz ad, kisi_no, durum, saat; hassas alan yok).
+    durum: gec | icerde | cikmis | gelen (gecmis gun) | izinli | gelmedi | bekleniyor (mesai saati daha gelmedi) | beklenmiyor."""
+    o = {"kisi_no": k, "ad": ad_soyad(per.get(k), k), "durum": "beklenmiyor"}
+    if geldi and satir:
+        o.update(giris=satir["giris"] or "", cikis=satir["cikis"] or "", gec_dk=satir["gec_dk"] or 0,
+                 durum="gec" if satir["gec_dk"] else ("gelen" if not bugun_mu else "icerde" if icerde else "cikmis"))
+    elif iz:
+        o.update(durum="izinli", izin=iz.get("izin", ""))
+    elif gm:
+        o.update(durum="gelmedi", mesai=gm.get("mesai", ""), okutmuyor_gun=gm.get("okutmuyor_gun", 0))
+    elif beklenen:
+        m = mc.mesai(k, gd)
+        o.update(durum="bekleniyor" if bugun_mu else "beklenmiyor", mesai=f"{m[0]}-{m[1]}" if m[1] else m[0])
+        if not bugun_mu:
+            o["neden"] = "o gün kayıt yok"
+    else:
+        o["neden"] = "bugün çalışma günü değil / işe girmemiş" if aday else "son 14 günde okutma yok"
+        if not bugun_mu:
+            o["neden"] = "o gün beklenmiyordu" if aday else "o gün beklenmiyordu (kategorisiz / uzun süredir yok)"
+    return o
 
 
 def bugun_ozeti(tarih=None):
@@ -3281,14 +3310,20 @@ def ana_ozet():
     gelen = {x["kisi_no"] for x in b["satirlar"] if not x["silindi"]}
     icerde = {x["kisi_no"] for x in b["icerde"] if not x["silindi"]}
     kat = {}
+    sat_k = {x["kisi_no"]: x for x in b["satirlar"]}
+    gm_k = {x["kisi_no"]: x for x in b["gelmeyen"]}
+    iz_k = {x["kisi_no"]: x for x in b["izinli"]}
     for k in beklenen | gelen | {k for k in akt if k in per}:
         ad = mc.kategori_adi(k)
         d = kat.setdefault(ad, {"kategori": ad, "ad": ad or "Kategorisiz", "beklenen": 0, "gelen": 0, "icerde": 0, "toplam": 0,
-                                "uzun": 0, "uzun_esik": mc.genel["uzun_okutmama_gun"]})
+                                "uzun": 0, "uzun_esik": mc.genel["uzun_okutmama_gun"], "kisiler": []})
         d["beklenen"] += 1 if k in beklenen else 0
         d["gelen"] += 1 if k in gelen else 0
         d["icerde"] += 1 if k in icerde else 0
         d["toplam"] += 1 if k in akt else 0
+        d["kisiler"].append(_kat_kisi(k, per, mc, bugun, k in gelen, sat_k.get(k), gm_k.get(k), iz_k.get(k), k in beklenen, k in aday, True, k in icerde))
+    for d in kat.values():
+        d["kisiler"].sort(key=lambda x: x["ad"])
     for u in uzun_hepsi:
         if u["kategori"] in kat:
             kat[u["kategori"]]["uzun"] += 1

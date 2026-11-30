@@ -3,6 +3,16 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.13.0
+Bugün sayfası sadeleştirildi (dashboard görünümü):
+- **Tek ekrana sığar**: üstte küçük bir sayı şeridi (içeride, gelen, geç kalan, erken çıkan, gelmeyen, izinli); altında iki sütun. Sayfa aşağı uzamaz, kaydırma kartların içinde olur. Telefonda sütunlar alt alta dizilir.
+- **Solda "Şu an içeride · kategoriye göre"** aynı görünümde. Bir kategoriye tıklayınca satır yerinde açılır ve o kategorinin kişileri gruplu görünür: Gelmeyenler (mesai saati ve "X gündür okutmuyor", [İzin gir]), İzinliler, Geç gelenler (kaç dakika), İçeride, Çıkmış, "Bugün beklenmiyor" (soluk). Toplam sayısıyla gruplar tutar. Tekrar tıklayınca kapanır; aynı anda tek kategori açık kalır. Geçmiş günde de çalışır.
+- **Sağda "Bugün gelenler / gelmeyenler"**: sekmeler (İçeride, Gelenler, Geç kalanlar, Erken çıkanlar, Gelmeyenler, İzinli, Giriş okutmadı), isim arama; tablo kartın içinde kayar. Üstteki sayılara tıklamak ilgili sekmeyi seçer.
+- Açık kategori ve seçili sekme otomatik yenilemede (1 dk) kapanmaz.
+- **Dikkat edilecekler ve Yaklaşanlar** artık menünün en altındaki **Bildirimler** sayfasında. Açılır pencere yok; menüde yalnızca yeni öğe sayısını gösteren küçük kırmızı rozet var. Sayfayı açınca görülmüş sayılır, sonra yalnızca yeni çıkanlar rozete eklenir (görüldü bilgisi bu tarayıcıda tutulur). Rozete yalnızca işlem gerektirenler girer (uzun süredir okutmayan, dünkü eksik giriş/çıkış, tanımsız kart); "gelmeyenler" listesi sayfada görünür ama rozete girmez (her gün yenilenir, Bugün sayfasında zaten var); izin hatırlatmaları da girmez.
+- "Canlı okutma akışı" Sistem sayfasına taşındı; "Bu ayın özeti" Bugün'den kalktı (Personel sayfasında var). Nöbet bilgisi tek satırlık şerit oldu.
+- Kategori süzgeci ("Süzgeci kaldır") kalktı; yerini akordeon aldı.
+
 ## 1.12.0
 Güvenlik ve sağlamlık:
 - **Yedekler yalnızca yöneticiye**: `/yedek/<ad>` ve `/api/yedekler` giriş açıkken sadece yönetici, kapalıyken yönetim şifresi (varsa) ister; Sistem sayfasındaki İndir bağlantısı şifreyi başlıkla gönderir. Yedek DB'ler oturum jetonu taşımaz
