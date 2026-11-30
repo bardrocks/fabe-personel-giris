@@ -304,7 +304,8 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
 .bugun-dash>.kart>h2{flex:none}
 #a-kategori{flex:1;min-height:0;overflow-y:auto;position:relative;margin:0 -6px;padding:0 6px}
 #b-tablo{flex:1;min-height:0;overflow:auto}
-.sek{display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--cizgi);margin:0 0 8px;flex:none}
+.sek{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid var(--cizgi);margin:0 0 8px;flex:none}
+.sek::-webkit-scrollbar{display:none}
 .sek button{border:0;background:none;color:var(--soluk);padding:7px 11px;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;cursor:pointer;font:inherit;font-size:13px}
 .sek button:hover{color:var(--yazi)}
 .sek button.aktif{color:var(--yazi);border-bottom-color:var(--renk,var(--ana));font-weight:600}

@@ -3,6 +3,9 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.13.1
+- Bugün sayfasındaki sekme satırının sağında görünen gereksiz kaydırma çubuğu kaldırıldı.
+
 ## 1.13.0
 Bugün sayfası sadeleştirildi (dashboard görünümü):
 - **Tek ekrana sığar**: üstte küçük bir sayı şeridi (içeride, gelen, geç kalan, erken çıkan, gelmeyen, izinli); altında iki sütun. Sayfa aşağı uzamaz, kaydırma kartların içinde olur. Telefonda sütunlar alt alta dizilir.
