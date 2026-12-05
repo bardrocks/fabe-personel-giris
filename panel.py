@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.13.1"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.14.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -206,6 +206,10 @@ CREATE TABLE IF NOT EXISTS kullanici(
 CREATE TABLE IF NOT EXISTS personel_log(
   id INTEGER PRIMARY KEY, zaman TEXT, islem TEXT, kisi_no INTEGER, eski TEXT, yeni TEXT, istemci TEXT);
 CREATE TABLE IF NOT EXISTS oturum(token TEXT PRIMARY KEY, kullanici_id INTEGER NOT NULL, bitis INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS gec_acilis(
+  tarih TEXT PRIMARY KEY, saat TEXT, durum TEXT NOT NULL, aciklama TEXT, kim TEXT, zaman TEXT);
+CREATE TABLE IF NOT EXISTS gec_acilis_log(
+  id INTEGER PRIMARY KEY, zaman TEXT, tarih TEXT, islem TEXT, saat TEXT, aciklama TEXT, kim TEXT);
 """
 
 # Eski veritabanlarina eklenen sutunlar: (tablo, sutun tanimi). Yoksa ALTER TABLE ADD COLUMN.
@@ -665,6 +669,7 @@ OZELLIKLER = {
     "duzeltme": (True, False, "Okutma düzeltme", "Unutulan okutmayı elle ekleme, yanlış okutmayı gizleme (silinmez, kayıt tutulur)."),
     "puantaj": (True, False, "Puantaj ve fazla mesai", "Aylık puantaj ızgarası (X, İ, R, HT, RT, TÇ, G…), fazla mesai ve eksik süre, Excel çıktısı."),
     "izin_bakiye": (True, False, "Yıllık izin bakiyesi", "Kıdeme göre yıllık izin hakkı, kullanılan ve kalan gün (İzinler > Bakiye)."),
+    "gec_acilis": (True, False, "Mağaza geç açılış", "Mağaza geç açılan günlerde geç kalma, ilk okutmaya (ya da elle girilen açılış saatine) göre hesaplanır; eşik ve mod Ayarlar > Genel'de."),
     "giris": (False, False, "Panel şifresi", "Panele kullanıcı adı ve şifreyle giriş; yönetici (tam yetki) ve izleyici (salt okunur) rolleri."),
     "bildirim": (False, False, "Telegram bildirimi", "Sabah/akşam özeti ve cihaz uyarısı Telegram'a gönderilir (Ayarlar > Bildirimler)."),
 }
@@ -749,7 +754,8 @@ def genel_ayar(con):
          "cts_giris": CFG["cumartesi_mesai_baslangic"], "cts_cikis": CFG["cumartesi_mesai_bitis"],
          "gec_tolerans_dk": CFG["gec_tolerans_dk"], "erken_tolerans_dk": CFG["erken_tolerans_dk"],
          "calisma_gunleri": gun_listesi(CFG["calisma_gunleri"]) or [0, 1, 2, 3, 4],
-         "fm_yontem": "haftalik", "fm_haftalik_esik": 45.0, "mola_dk": 0, "uzun_okutmama_gun": 14}
+         "fm_yontem": "haftalik", "fm_haftalik_esik": 45.0, "mola_dk": 0, "uzun_okutmama_gun": 14,
+         "gec_acilis_esik_dk": 10, "gec_acilis_mod": "otomatik"}
     for a, d in con.execute("SELECT anahtar, deger FROM ayar"):
         if a == "calisma_gunleri":
             g[a] = gun_listesi(d) or g[a]
@@ -763,6 +769,13 @@ def genel_ayar(con):
         elif a == "uzun_okutmama_gun":
             try:
                 g[a] = max(3, min(365, int(d)))
+            except (TypeError, ValueError):
+                pass
+        elif a == "gec_acilis_mod":
+            g[a] = d if d in ("otomatik", "elle") else g[a]
+        elif a == "gec_acilis_esik_dk":
+            try:
+                g[a] = max(0, min(600, int(d)))
             except (TypeError, ValueError):
                 pass
         elif a in g:
@@ -788,6 +801,12 @@ class MesaiCozucu:
                         if self.oz["izin"] else {})
         # Magaza kapali gunler: her zaman aktif (gun girilmezse etkisi yok)
         self.kapali = {r["tarih"]: r["aciklama"] or "Mağaza kapalı" for r in con.execute("SELECT tarih, aciklama FROM kapali_gun")}
+        # Mağaza geç açılış: elle girilenler (tarih -> kayıt); hesap günlük, tembel ve önbellekli (acilis_bilgi)
+        try:
+            self.acilis_ov = ({r["tarih"]: dict(r) for r in con.execute("SELECT * FROM gec_acilis")} if self.oz["gec_acilis"] else {})
+        except sqlite3.OperationalError:
+            self.acilis_ov = {}
+        self._acilis_c, self._ilk_c = {}, {}
 
     def izin(self, k, gun):
         return self.izinler.get((k, gun if isinstance(gun, str) else gun.isoformat()))
@@ -820,6 +839,77 @@ class MesaiCozucu:
             if c and bs < dk(c) <= bt:
                 c = iz["bas_saat"]
         return g, c, kaynak
+
+    # ---- Mağaza geç açılış (TEK merkez: gün özeti, rapor, puantaj, Bugün, Telegram hepsi buradan beslenir)
+    def _ilk_okutma_dk(self, iso):
+        """O günün ilk cihaz okutması (gizli olmayan, elle düzeltme hariç), dakika ya da None."""
+        if iso not in self._ilk_c:
+            with db() as con2:
+                r = con2.execute("SELECT MIN(zaman) FROM okutma WHERE gizli=0 AND (kaynak IS NULL OR kaynak<>'elle') AND zaman >= ? AND zaman <= ?",
+                                 (iso + " 00:00", iso + " 23:59")).fetchone()[0]
+            self._ilk_c[iso] = dk(r[11:16]) if r else None
+        return self._ilk_c[iso]
+
+    def _acilis_ref_dk(self, iso):
+        """Referans R: o gün beklenen (aktif) kişilerin en erken mesai başlangıcı (kişi/kategori/genel/cumartesi çözümü), ya da None."""
+        gun = _tarih(iso)
+        sinir = (gun - dt.timedelta(days=14)).isoformat()
+        with db() as con2:
+            okuyan = {r[0] for r in con2.execute("SELECT DISTINCT kisi_no FROM okutma WHERE gizli=0 AND zaman >= ? AND zaman <= ?", (sinir, iso + " 23:59"))}
+            nobetli = {r[0] for r in con2.execute("SELECT kisi_no FROM nobet WHERE tarih=?", (iso,))} if self.oz["nobet"] else set()
+        aday = {k for k, pa in self.per.items() if pa.get("kategori_id") in self.kat} | okuyan
+        en = None
+        for k in aday:
+            if self.beklenen_gun_mu(k, gun, k in nobetli):
+                g = dk(self.al(k, gun)[0])
+                en = g if en is None else min(en, g)
+        return en
+
+    def acilis_bilgi(self, gun):
+        """-> {durum: None|'otomatik'|'elle'|'iptal', saat: 'SS:DD', uygulanan: bool, ref, ilk_okutma, aciklama, kim, zaman}"""
+        iso = _tarih(gun).isoformat()
+        if iso not in self._acilis_c:
+            self._acilis_c[iso] = self._acilis_hesapla(iso)
+        return self._acilis_c[iso]
+
+    def _acilis_hesapla(self, iso):
+        hhmm = lambda m: None if m is None else f"{m // 60:02d}:{m % 60:02d}"
+        b = {"durum": None, "saat": None, "uygulanan": False, "ref": None, "ilk_okutma": None, "aciklama": "", "kim": "", "zaman": ""}
+        if not self.oz["gec_acilis"]:
+            return b
+        ov = self.acilis_ov.get(iso)
+        if ov and ov["durum"] == "elle" and not ov["saat"]:
+            ov = None
+        if ov:
+            b.update(aciklama=ov["aciklama"] or "", kim=ov["kim"] or "", zaman=ov["zaman"] or "")
+            if ov["durum"] == "iptal":
+                b["durum"] = "iptal"
+                return b
+        elif self.genel["gec_acilis_mod"] == "elle":
+            return b
+        ilk, ref = self._ilk_okutma_dk(iso), self._acilis_ref_dk(iso)
+        b.update(ilk_okutma=hhmm(ilk), ref=hhmm(ref))
+        if ov:
+            b.update(durum="elle", saat=ov["saat"], uygulanan=ref is None or dk(ov["saat"]) > ref)
+        elif ilk is not None and ref is not None and ilk > ref + self.genel["gec_acilis_esik_dk"]:
+            b.update(durum="otomatik", saat=hhmm(ilk), uygulanan=True)
+        return b
+
+    def acilis_saati_dk(self, gun):
+        """Geç açılış UYGULANAN günde mağaza açılış saati (dakika), yoksa None."""
+        b = self.acilis_bilgi(gun)
+        return dk(b["saat"]) if b["durum"] in ("otomatik", "elle") and b["uygulanan"] else None
+
+    def etkin_giris_dk(self, k, gun):
+        """Kişinin o günkü etkin başlangıcı = max(kendi başlangıcı [saatlik izin kaydırması dahil], açılış saati)."""
+        g, a = dk(self.mesai(k, gun)[0]), self.acilis_saati_dk(gun)
+        return max(g, a) if a is not None else g
+
+    def magaza_acilmadi(self, gun):
+        """Otomatik modda, o gün henüz hiç cihaz okutması yok ve elle kayıt girilmemiş: mağaza açılmamış sayılır (kimse 'gelmedi' olmaz)."""
+        iso = _tarih(gun).isoformat()
+        return bool(self.oz["gec_acilis"] and self.genel["gec_acilis_mod"] == "otomatik" and iso not in self.acilis_ov
+                    and self._ilk_okutma_dk(iso) is None)
 
     def kategori_adi(self, k):
         return (self.kat.get((self.per.get(k) or {}).get("kategori_id")) or {}).get("ad", "")
@@ -898,9 +988,10 @@ def orta_nokta_dk(m_giris, m_cikis):
     return 14 * 60
 
 
-def gun_ozeti(gun, ts, bugun, mesai, genel):
+def gun_ozeti(gun, ts, bugun, mesai, genel, acilis_dk=None):
     """ts: ayiklanmis okutma zamanlari (bos olamaz). mesai: (giris, cikis, kaynak)
-    Tek okutmali gunde okutma mesainin ortasindan sonraysa o okutma CIKIS sayilir: durum 'GİRİŞ YOK' (giris bos)."""
+    Tek okutmali gunde okutma mesainin ortasindan sonraysa o okutma CIKIS sayilir: durum 'GİRİŞ YOK' (giris bos).
+    acilis_dk: magaza gec acilan gunde acilis saati (dk); etkin baslangic = max(mesai girisi, acilis)."""
     m_giris, m_cikis, m_kaynak = mesai
     giris = ts[0]
     cikis = ts[-1] if len(ts) > 1 else None
@@ -912,7 +1003,7 @@ def gun_ozeti(gun, ts, bugun, mesai, genel):
         cikis = None
     gec_dk = 0
     if giris is not None:
-        gec = (giris.hour * 60 + giris.minute) - dk(m_giris)
+        gec = (giris.hour * 60 + giris.minute) - max(dk(m_giris), acilis_dk or 0)
         gec_dk = gec if gec > genel["gec_tolerans_dk"] else 0
     erken_dk = 0
     if cikis and m_cikis:
@@ -932,7 +1023,8 @@ def gun_ozeti(gun, ts, bugun, mesai, genel):
         sure = sure_yaz(sure_dk)
     return {"giris": giris.strftime("%H:%M") if giris is not None else "", "cikis": cikis.strftime("%H:%M") if cikis else "",
             "sure": sure, "sure_dk": sure_dk, "okutma": len(ts), "gec_dk": gec_dk, "erken_dk": erken_dk, "durum": durum,
-            "mesai": f"{m_giris}-{m_cikis}" if m_cikis else m_giris, "mesai_kaynak": m_kaynak}
+            "mesai": f"{m_giris}-{m_cikis}" if m_cikis else m_giris, "mesai_kaynak": m_kaynak,
+            "mesai_acilis": f"{acilis_dk // 60:02d}:{acilis_dk % 60:02d}" if acilis_dk and acilis_dk > dk(m_giris) else ""}
 
 
 def _bos_gun_satiri(mc, per, k, iso, durum, bugun_mi=False):
@@ -966,7 +1058,7 @@ def eksik_gun_satirlari(mc, per, k, bas, bit, gelinen, veri_gunleri, nobetler, i
                 nb = iso in nobetler
                 if mc.beklenen_gun_mu(k, iso, nb):
                     if g == bugun:
-                        if an.hour * 60 + an.minute > dk(mc.mesai(k, iso)[0]) + mc.genel["gec_tolerans_dk"]:
+                        if not mc.magaza_acilmadi(iso) and an.hour * 60 + an.minute > mc.etkin_giris_dk(k, iso) + mc.genel["gec_tolerans_dk"]:
                             durum = "NÖBETE GELMEDİ" if nb else "GELMEDİ"
                     elif iso in veri_gunleri and iso >= ilk_gun:
                         durum = "NÖBETE GELMEDİ" if nb else "GELMEDİ"
@@ -1005,7 +1097,7 @@ def gunluk_rapor(bas, bit, kisi=None, durum_filtre=None, gelmeyen=False):
     satirlar = []
     for (k, g), zl in gruplar.items():
         gun = dt.date.fromisoformat(g)
-        o = gun_ozeti(gun, ayikla(zl), bugun, mc.mesai(k, gun), mc.genel)
+        o = gun_ozeti(gun, ayikla(zl), bugun, mc.mesai(k, gun), mc.genel, mc.acilis_saati_dk(gun))
         p = per.get(k)
         o.update({"tarih": g, "kisi_no": k, "ad": ad_soyad(p, k), "sicil": p["sicilno"] if p else "",
                   "kategori": mc.kategori_adi(k), "izin": izin_yazi(mc.izin(k, gun)),
@@ -1237,6 +1329,7 @@ def gecmis_gun_ozeti(gd):
     return {"tarih": g, "gecmis": True, "satirlar": satirlar, "gelmeyen": gelmeyen, "izinli": izinli, "izinli_satirlar": izinli_satir, "icerde": [],
             "giris_yok": [s for s in satirlar if s["durum"] == "GİRİŞ YOK"], "gec": [s for s in satirlar if s["gec_dk"]],
             "erken": [s for s in satirlar if s["erken_dk"]], "nobet": nobet_durumu(g, g), "kapali": mc.kapali_mi(gd),
+            "acilis": mc.acilis_bilgi(gd),
             "kategori": sorted(kat.values(), key=lambda x: (x["kategori"] == "", x["ad"]))}
 
 
@@ -1296,11 +1389,12 @@ def bugun_ozeti(tarih=None):
                       if r["kisi_no"] in per and mc.istihdamda(r["kisi_no"], bugun)]  # silinmis / isten ayrilmis kisi izinli sayilmaz
         kapali = mc.kapali_mi(bugun)
     simdi_dk = an.hour * 60 + an.minute
+    acilmadi = mc.magaza_acilmadi(bugun)  # otomatik modda henuz hic okutma yok: magaza acilmamis sayilir, kimse gelmedi olmaz
     for k in aktif | nobetliler:
         if k in gelen or k not in per or not mc.beklenen_gun_mu(k, bugun, k in nobetliler):
             continue  # tanimsiz (personel listesinde olmayan) numara "gelmeyen" sayilmaz
         m = mc.mesai(k, bugun)
-        if simdi_dk > dk(m[0]) + mc.genel["gec_tolerans_dk"]:
+        if not acilmadi and simdi_dk > mc.etkin_giris_dk(k, bugun) + mc.genel["gec_tolerans_dk"]:
             z = sonlar.get(k)
             uz = (bugun - dt.date.fromisoformat(z[:10])).days if z else None
             gelmeyen.append({"kisi_no": k, "kart": kart_no(per.get(k), k), "ad": ad_soyad(per.get(k), k), "kategori": mc.kategori_adi(k),
@@ -1314,7 +1408,7 @@ def bugun_ozeti(tarih=None):
             "gec": [s for s in satirlar if s["gec_dk"]],
             "erken": [s for s in satirlar if s["erken_dk"]],
             "nobet": nobet_durumu(g, g),
-            "kapali": kapali}
+            "kapali": kapali, "acilis": mc.acilis_bilgi(bugun), "magaza_acilmadi": acilmadi}
 
 
 # ----------------------------------------------------------------- personel bazli ozet
@@ -1721,6 +1815,40 @@ def kapali_gun_listesi(yil):
         g["bit"] = r["tarih"]
         g["gun"] += 1
     return {"yil": yil, "gruplar": sorted(gruplar.values(), key=lambda x: x["bas"])}
+
+
+def gec_acilis_kaydet(js, kim=""):
+    """Bir gün için geç açılışı elle belirler (durum 'elle' + saat), kapatır ('iptal') ya da otomatiğe döndürür ('otomatik' = kaydı siler).
+    Geçmiş günler için de girilebilir; gelecek gün girilemez. Her işlem gec_acilis_log'a yazılır."""
+    iso = tarih_temiz(js.get("tarih"))
+    if not iso:
+        raise ValueError("Tarih gerekli")
+    gun = dt.date.fromisoformat(iso)
+    if gun.year < 2000 or gun.year > 2100:
+        raise ValueError("Tarih 2000-2100 arasında olmalı")
+    if gun > simdi().date():
+        raise ValueError("Gelecek gün için geç açılış girilemez")
+    durum = str(js.get("durum") or "")
+    if durum not in ("elle", "iptal", "otomatik"):
+        raise ValueError("Durum elle, iptal ya da otomatik olmalı")
+    saat = None
+    if durum == "elle":
+        saat = saat_temiz(js.get("saat"))
+        if not saat:
+            raise ValueError("Açılış saati gerekli")
+    aciklama = " ".join(str(js.get("aciklama") or "").split())[:200]
+    kim = str(kim or "")[:60]
+    with db() as con:
+        if durum == "otomatik":
+            con.execute("DELETE FROM gec_acilis WHERE tarih=?", (iso,))
+        else:
+            con.execute("INSERT INTO gec_acilis(tarih,saat,durum,aciklama,kim,zaman) VALUES(?,?,?,?,?,?) ON CONFLICT(tarih) DO UPDATE SET "
+                        "saat=excluded.saat, durum=excluded.durum, aciklama=excluded.aciklama, kim=excluded.kim, zaman=excluded.zaman",
+                        (iso, saat, durum, aciklama, kim, zstr(simdi())))
+        con.execute("INSERT INTO gec_acilis_log(zaman,tarih,islem,saat,aciklama,kim) VALUES(?,?,?,?,?,?)", (zstr(simdi()), iso, durum, saat, aciklama, kim))
+    log.info("Geç açılış: %s %s %s (%s)", iso, durum, saat or "", kim)
+    _ONBELLEK.clear()
+    return {"ok": True, "tarih": iso, "durum": durum}
 
 
 def kapali_gun_ekle(js):
@@ -2268,7 +2396,7 @@ def nobet_durumu(bas, bit):
             s = {"kisi_no": k, "kart": kart_no(per.get(k), k), "ad": ad_soyad(per.get(k), k), "giris": "", "cikis": "", "gec_dk": 0,
                  "mesai": f"{mesai[0]}-{mesai[1]}" if mesai[1] else mesai[0], "metin": yazi.get((g, k), "")}
             if k in gun_okut:
-                s.update({x: y for x, y in gun_ozeti(gun, ayikla(gun_okut[k]), bugun, mesai, mc.genel).items()
+                s.update({x: y for x, y in gun_ozeti(gun, ayikla(gun_okut[k]), bugun, mesai, mc.genel, mc.acilis_saati_dk(gun)).items()
                           if x in ("giris", "cikis", "gec_dk")})
                 s["durum"] = "GELDİ"
             elif mc.tam_izinli(k, gun):
@@ -2354,6 +2482,15 @@ def ayar_genel_kaydet(js):
             deger["uzun_okutmama_gun"] = str(max(3, min(365, int(js.get("uzun_okutmama_gun")))))
         except (TypeError, ValueError):
             raise ValueError("Uzun süre okutmama uyarısı gün sayısı olmalı (3-365)")
+    if "gec_acilis_esik_dk" in js:
+        try:
+            deger["gec_acilis_esik_dk"] = str(max(0, min(600, int(js.get("gec_acilis_esik_dk")))))
+        except (TypeError, ValueError):
+            raise ValueError("Geç açılış eşiği dakika olmalı (0-600)")
+    if "gec_acilis_mod" in js:
+        if js["gec_acilis_mod"] not in ("otomatik", "elle"):
+            raise ValueError("Geç açılış modu otomatik ya da elle olmalı")
+        deger["gec_acilis_mod"] = js["gec_acilis_mod"]
     if "calisma_gunleri" in js:
         gl = gun_listesi(js["calisma_gunleri"], kati=True)
         if not gl:
@@ -4069,6 +4206,14 @@ class Istek(BaseHTTPRequestHandler):
             if yol in duzeltme_islem:
                 try:
                     return self.gonder(200, duzeltme_islem[yol](json.loads(govde), self.client_address[0]))
+                except (ValueError, KeyError, TypeError) as e:
+                    return self.gonder(400, {"hata": str(e)})
+            if yol in ("/api/ayar/gec_acilis", "/api/ayar/gec_acilis_sil"):
+                try:
+                    js = json.loads(govde)
+                    if yol.endswith("_sil"):
+                        js = dict(js, durum="otomatik")
+                    return self.gonder(200, gec_acilis_kaydet(js, (self._kul or {}).get("ad") or self.client_address[0]))
                 except (ValueError, KeyError, TypeError) as e:
                     return self.gonder(400, {"hata": str(e)})
             personel_islem = {"/api/ayar/personel_ekle": personel_ekle, "/api/ayar/personel_duzenle": personel_duzenle,

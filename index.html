@@ -350,6 +350,12 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
   .kd-satir .kd-bilgi{text-align:left;justify-content:flex-start}
 }
 @media (prefers-reduced-motion:reduce){.kat-detay,.kv{transition:none}}
+.acilis-serit{display:flex;gap:8px 12px;align-items:center;padding:6px 12px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--sari) 45%,transparent);border-radius:10px;background:var(--sari-z);font-size:13px;min-height:38px}
+.acilis-serit .as-metin{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acilis-serit .as-dugme{display:flex;gap:6px;flex:none}
+.mesai-h.acilis-ip{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+#b-acilis-gir{font-size:12px;color:var(--soluk);text-decoration:underline dotted;white-space:nowrap}
+@media (max-width:760px){.acilis-serit{flex-wrap:wrap}.acilis-serit .as-metin{white-space:normal;flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -385,8 +391,9 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
   <section data-sayfa="bugun" id="s-bugun">
     <div class="ust"><h1>Bugün</h1><span class="alt" id="b-tarih"></span>
       <div class="sag"><div class="gun-sec"><button class="d kucuk" id="b-onceki" title="Önceki gün">‹</button><button class="d kucuk" id="b-btn-bugun">Bugün</button><button class="d kucuk" id="b-btn-dun">Dün</button>
-        <input type="date" id="b-tarih-sec" title="Tarih seç" aria-label="Tarih seç"><button class="d kucuk" id="b-sonraki" title="Sonraki gün">›</button></div><span class="soluk" id="b-son"></span></div></div>
+        <input type="date" id="b-tarih-sec" title="Tarih seç" aria-label="Tarih seç"><button class="d kucuk" id="b-sonraki" title="Sonraki gün">›</button></div><span class="soluk" id="b-son"></span><a href="javascript:void 0" id="b-acilis-gir" class="gizli" data-yonetici title="Mağaza geç açıldıysa açılış saatini girin; geç kalma hesapları buna göre yapılır">Geç açılış gir</a></div></div>
     <div class="kpi kpi-mini" id="b-kpi"></div>
+    <div id="b-acilis"></div>
     <div id="b-nobet"></div>
     <div class="bugun-dash">
       <div class="kart" id="k-kategori"><h2><i data-ik="personel"></i><span id="a-kat-baslik">Şu an içeride · kategoriye göre</span></h2><div id="a-kategori"></div></div>
@@ -577,6 +584,8 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
         <label>Geç tolerans (dk)<input type="number" min="0" max="240" id="g-gec_tolerans_dk" style="width:100px"></label>
         <label>Erken çıkış tol. (dk)<input type="number" min="0" max="240" id="g-erken_tolerans_dk" style="width:100px"></label>
         <label title="Aktif bir personelin bu kadar gün hiç okutmaması Bugün sayfasında 'Uzun süredir okutma yok' olarak sorulur">Uzun süre okutmama uyarısı (gün)<input type="number" min="3" max="365" id="g-uzun_okutmama_gun" style="width:100px"></label>
+        <label data-oz="gec_acilis" title="Günün ilk okutması, o gün beklenen kişilerin en erken mesai başlangıcından bu kadar dakikadan fazla sonraysa mağaza geç açılmış sayılır">Geç açılış eşiği (dk)<input type="number" min="0" max="600" id="g-gec_acilis_esik_dk" style="width:100px"></label>
+        <label data-oz="gec_acilis" title="Otomatik: ilk okutmaya bakılır. Elle: yalnız Bugün sayfasından elle girilen günler uygulanır">Geç açılış modu<select id="g-gec_acilis_mod"><option value="otomatik">Otomatik (ilk okutma)</option><option value="elle">Yalnız elle girilenler</option></select></label>
         <button class="d ana" id="g-kaydet">Kaydet</button>
       </div>
       <h2 style="margin-top:18px">Fazla mesai ve mola</h2>
@@ -748,6 +757,17 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
     <p style="margin:12px 0 0;display:flex;gap:8px;justify-content:flex-end"><button class="d" data-kapat>Vazgeç</button><button class="d ana" id="kp-kaydet">Kaydet</button></p>
   </div>
 </div>
+<div class="modal gizli" id="ga-modal">
+  <div class="kart">
+    <h2><i data-ik="saat"></i><span id="ga-baslik">Mağaza açılış saati</span><span class="sag"><button class="d kucuk" data-kapat>✕</button></span></h2>
+    <div class="form">
+      <label>Açılış saati<input type="time" id="ga-saat"></label>
+      <label>Açıklama (isteğe bağlı)<input id="ga-aciklama" maxlength="200" autocomplete="off" placeholder="örn. kepenk arızası"></label>
+      <p class="tam soluk" id="ga-not" style="margin:0"></p>
+    </div>
+    <p style="margin:14px 0 0;display:flex;gap:8px;justify-content:flex-end"><button class="d" data-kapat>Vazgeç</button><button class="d ana" id="ga-kaydet">Kaydet</button></p>
+  </div>
+</div>
 <div class="modal gizli" id="ayr-modal">
   <div class="kart">
     <h2><i data-ik="personel"></i><span id="ayr-baslik">İşten ayrıldı</span><span class="sag"><button class="d kucuk" data-kapat>✕</button></span></h2>
@@ -866,7 +886,7 @@ const uyar = (q, ad, no, kart) => { q = (q || "").toLocaleUpperCase("tr").trim()
   if (/^\d+$/.test(q) && +q > 0 && String(no).startsWith(String(+q))) return true;
   return (ad + " " + (kart || "")).toLocaleUpperCase("tr").includes(q); };
 const kisiLink = (k, ad) => `<a href="#personel/${k}">${esc(ad)}</a>`;
-const mesaiHucre = s => `<span class="soluk mesai-h" title="${esc(s.mesai_kaynak || "")}">${esc(s.mesai || "")}</span>`;
+const mesaiHucre = s => `<span class="soluk mesai-h${s.mesai_acilis ? " acilis-ip" : ""}" title="${esc(s.mesai_kaynak || "")}${s.mesai_acilis ? ` · mağaza ${esc(s.mesai_acilis)}'ta açıldı` : ""}">${esc(s.mesai || "")}</span>`;
 let sifre = "";
 
 async function api(yol, secenek = {}) {
@@ -1010,7 +1030,53 @@ async function yukleBugun(arg) {
   anaCiz();
   const n = d.nobet[0];
   $("#b-nobet").innerHTML = n && oz("nobet") ? nobetSerit(n, bGun ? "Nöbet" : "Bugünkü nöbet") : "";
+  acilisCiz(d);
 }
+// Mağaza geç açılış: tek satırlık şerit (otomatik ya da elle), yönetici için "Geç açılış gir" bağlantısı
+function acilisCiz(d) {
+  const a = d.acilis, kap = $("#b-acilis"), gun = bGun ? "o gün" : "bugün";
+  const yon = `data-yonetici`;
+  let metin = "", dugme = "";
+  if (a && oz("gec_acilis")) {
+    if (a.durum === "otomatik") {
+      metin = `<b>Mağaza ${gun} ${esc(a.saat)}'ta açıldı</b> (ilk okutma) · geç kalma hesapları buna göre`;
+      dugme = `<button class="d kucuk" ${yon} data-ga="duzelt">Düzelt</button><button class="d kucuk" ${yon} data-ga="iptal">Geç açılış değil</button>`;
+    } else if (a.durum === "elle" && a.uygulanan) {
+      metin = `<b>Mağaza ${gun} ${esc(a.saat)}'ta açıldı</b> (elle girildi${a.kim ? " · " + esc(a.kim) : ""}${a.aciklama ? " · " + esc(a.aciklama) : ""}) · geç kalma hesapları buna göre`;
+      dugme = `<button class="d kucuk" ${yon} data-ga="duzelt">Düzelt</button><button class="d kucuk" ${yon} data-ga="iptal">Geç açılış değil</button><button class="d kucuk" ${yon} data-ga="otomatik">Otomatiğe dön</button>`;
+    } else if (a.durum === "elle") {
+      metin = `Elle girilen açılış saati (${esc(a.saat)}) mesai başlangıcından (${esc(a.ref || "")}) önce olduğu için uygulanmıyor (elle girildi)`;
+      dugme = `<button class="d kucuk" ${yon} data-ga="duzelt">Düzelt</button><button class="d kucuk" ${yon} data-ga="otomatik">Otomatiğe dön</button>`;
+    } else if (a.durum === "iptal") {
+      metin = `Bu gün için geç açılış hesabı kapatıldı (elle girildi${a.kim ? " · " + esc(a.kim) : ""})`;
+      dugme = `<button class="d kucuk" ${yon} data-ga="duzelt">Açılış saati gir</button><button class="d kucuk" ${yon} data-ga="otomatik">Otomatiğe dön</button>`;
+    }
+  }
+  kap.innerHTML = metin ? `<div class="acilis-serit"><span class="as-metin" title="${esc(metin.replace(/<[^>]+>/g, ""))}">${metin}</span><span class="as-dugme">${dugme}</span></div>` : "";
+  $("#b-acilis-gir").classList.toggle("gizli", !!metin || !a || !oz("gec_acilis"));
+  ozellikUygula();
+}
+let GA_TARIH = null;
+function acilisModal(saat) {
+  const a = BUGUN.acilis || {};
+  GA_TARIH = BUGUN.tarih;
+  $("#ga-baslik").textContent = `Mağaza açılış saati · ${tarihTR(BUGUN.tarih)}`;
+  $("#ga-saat").value = saat || a.saat || a.ilk_okutma || "";
+  $("#ga-aciklama").value = a.durum === "elle" ? a.aciklama || "" : "";
+  $("#ga-not").textContent = `Referans mesai başlangıcı ${a.ref || "–"}${a.ilk_okutma ? ` · günün ilk okutması ${a.ilk_okutma}` : ""}. Girilen saat mesai başlangıcından büyükse o gün herkesin etkin başlangıcı en az bu saat olur. Erken çıkış hesabı değişmez.`;
+  $("#ga-modal").classList.remove("gizli");
+}
+async function acilisKaydet(durum, saat, aciklama) {
+  try { await postJ("/api/ayar/gec_acilis", {tarih: BUGUN.tarih, durum, saat, aciklama}); $("#ga-modal").classList.add("gizli"); await rota(); toast("Geç açılış kaydedildi"); }
+  catch (e) { alert(e.message); }
+}
+$("#b-acilis-gir").onclick = () => BUGUN && acilisModal();
+$("#ga-kaydet").onclick = () => { const t = $("#ga-saat").value; if (!t) return alert("Açılış saatini girin"); acilisKaydet("elle", t, $("#ga-aciklama").value); };
+$("#ga-modal").addEventListener("click", e => { if (e.target.id === "ga-modal" || e.target.closest("[data-kapat]")) $("#ga-modal").classList.add("gizli"); });
+$("#b-acilis").addEventListener("click", e => {
+  const b = e.target.closest("[data-ga]"); if (!b || !BUGUN) return;
+  if (b.dataset.ga === "duzelt") acilisModal(); else acilisKaydet(b.dataset.ga, null, "");
+});
 // cumartesi nöbeti: tek satırlık şerit (ayrıntı Nöbet sayfasında)
 function nobetSerit(g, baslik) {
   const yok = g.satirlar.filter(s => !["GELDİ", "İZİNLİ", "KAPALI"].includes(s.durum)).map(s => s.ad);
@@ -1241,7 +1307,7 @@ function listeCiz() {
   if (bFiltre === "gelmeyen" && !bGun) {
     const l = d.gelmeyen.filter(uy);
     $("#b-tablo").innerHTML = tablo(["Durum", "Ad Soyad", "Kategori", "Mesai", ""], l.map(s => [etiket("GELMEDİ"), kisiLink(s.kisi_no, s.ad), esc(s.kategori), `<span class="soluk">${s.mesai}</span>${okutmuyorEtiket(s)}`, izBtn(s)]),
-      "Gelmeyen yok", {tikla: i => "#personel/" + l[i].kisi_no});
+      d.magaza_acilmadi ? "Mağaza henüz açılmadı (ilk okutma bekleniyor)" : "Gelmeyen yok", {tikla: i => "#personel/" + l[i].kisi_no});
     return;
   }
   if (bGun) {
@@ -1886,7 +1952,7 @@ $("#a-toplu").onclick = async () => {
   try { await postJ("/api/ayar/personel", {kisi_nolar: kisiler, degisiklik: {kategori_id: kid ? +kid : null}}); yukleAyar(); } catch (e) { alert(e.message); }
 };
 $("#g-kaydet").onclick = async () => {
-  const v = {}; ["giris", "cikis", "cts_giris", "cts_cikis", "gec_tolerans_dk", "erken_tolerans_dk", "fm_yontem", "fm_haftalik_esik", "mola_dk", "uzun_okutmama_gun"].forEach(a => v[a] = $("#g-" + a).value);
+  const v = {}; ["giris", "cikis", "cts_giris", "cts_cikis", "gec_tolerans_dk", "erken_tolerans_dk", "fm_yontem", "fm_haftalik_esik", "mola_dk", "uzun_okutmama_gun", "gec_acilis_esik_dk", "gec_acilis_mod"].forEach(a => v[a] = $("#g-" + a).value);
   const g = gunOku("genel");
   if (!g) return alert("En az bir çalışma günü seçin");
   v.calisma_gunleri = g;

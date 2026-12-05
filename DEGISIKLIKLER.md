@@ -3,6 +3,15 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.14.0
+**Mağaza geç açılış**: mağaza geç açıldığı gün herkes geç kalmış görünmesin.
+- **Otomatik algılama**: günün ilk kart okutması (cihazdan gelen; elle eklenen sayılmaz) mağaza açılış saati sayılır. O gün beklenen kişilerin en erken mesai başlangıcından **10 dakikadan** fazla sonraysa o gün "geç açılış günü" olur (eşik Ayarlar > Genel'de). O gün herkesin başlangıcı, kendi başlangıcı ile açılış saatinden **büyük olanıdır** (saatlik izin kaydırması dahil); geç tolerans bunun üstüne uygulanır. Örnek: mesai 09:00, mağaza 09:40'ta açıldı: 09:42 gelen geç değil, 10:05 gelen 25 dk geç. Erken çıkış ve nöbet geldi/gelmedi hesabı değişmez.
+- **Bugün henüz hiç okutma yokken** (otomatik mod) kimse "gelmedi" işaretlenmez, mağaza açılmamış sayılır; ilk okutmadan sonra açılış saatine göre değerlendirilir.
+- **Bugün ve geçmiş gün sayfasında şerit**: "Mağaza bugün 09:40'ta açıldı (ilk okutma) · geç kalma hesapları buna göre" + [Düzelt] [Geç açılış değil]. Elle girilmişse "elle girildi" ve [Otomatiğe dön]. Geç açılış yoksa şerit çıkmaz; yöneticiye gün seçicinin yanında küçük "Geç açılış gir" bağlantısı vardır (geçmiş günler için de). Etkilenen kişilerin mesai saatinin üzerine gelince "mağaza 09:40'ta açıldı" yazar.
+- **Tek hesap**: Bugün, geçmiş gün, kişi sayfası/takvim, puantaj, raporlar, CSV/Excel, Telegram özetleri ve kategori listesi aynı geç dakikayı verir.
+- **Ayarlar**: Özellikler'de "Mağaza geç açılış" (açık/kapalı), Genel mesai'de eşik (dk) ve mod (otomatik / yalnız elle girilenler). Elle girilen gün otomatik eşiğe bakılmadan uygulanır (saat mesai başlangıcından büyükse); "Geç açılış değil" o gün hesabı kapatır. Yalnız yönetici yazabilir, her işlem kayda geçer (`gec_acilis_log`).
+- Güncellemede yeni tablolar eklenir, mevcut veriler aynen korunur; yeni sürüm ilk açıldığında veritabanı yedeklenir.
+
 ## 1.13.1
 - Bugün sayfasındaki sekme satırının sağında görünen gereksiz kaydırma çubuğu kaldırıldı.
 
