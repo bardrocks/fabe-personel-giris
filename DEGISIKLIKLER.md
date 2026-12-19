@@ -3,6 +3,16 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.15.0
+**WhatsApp ile giriş-çıkış bilgisi gönderme**: personele günlük / haftalık / aylık özetini WhatsApp'ta hazır mesaj olarak açın.
+- **Nasıl çalışır**: Kişi sayfasındaki **WhatsApp'a gönder** düğmesi (ya da Personel sayfasında kişileri seçip **WhatsApp gönder**) bir pencere açar: dönemi seçin (günlük / haftalık / aylık / özel aralık, en çok 31 gün), mesajı önizleyin, isterseniz düzenleyin, **WhatsApp'ta aç**'a basın. Mesaj WhatsApp Web'de (ya da Ayarlar'dan seçerseniz masaüstü uygulamasında) hazır yazılı açılır; **Gönder**'e siz basarsınız. Meta/WhatsApp API'si yoktur, panel dışarıya hiçbir istek yapmaz. **Metni kopyala** düğmesi her zaman çalışır.
+- **Toplu gönderim**: dönemi bir kez seçersiniz; kişiler sırayla gelir (**Sonraki ›** / **Atla**, ilerleme "3 / 12"), açılanlar ✓ olur, telefonu olmayanlar "atlanacak" diye işaretlenir.
+- **Mesaj içeriği**: her gün için giriş-çıkış-süre ve geç/erken çıkış; GELMEDİ, İZİNLİ (tür), KAPALI, ÇIKIŞ YOK, GİRİŞ YOK açıkça yazar; sonda özet (çalışılan gün, toplam süre, geç kalma, erken çıkış, gelmediği gün, eksik okutma, izinli gün). Sayılar kişi sayfası ve puantajla birebir aynıdır (mağaza geç açılış dahil). Mesajda yalnız o kişinin bilgisi bulunur.
+- **Telefon**: kişi düzenleme penceresinde "Telefon (WhatsApp)" alanından **elle** girilir (EnGoPer'den okunmaz); `0532 123 45 67`, `5321234567`, `+90 532...` gibi yazımlar kabul edilir, boş bırakırsanız silinir. Telefonu **yalnız yönetici** görür/değiştirir; izleyiciye hiçbir yanıtta gitmez, CSV/Excel ve Telegram'a girmez. Telefonu olan kişide küçük WhatsApp simgesi çıkar.
+- **Kayıt**: her açılış `whatsapp_log` tablosuna ve kişi sayfasındaki "son açılma" bilgisine yazılır (gerçek gönderim doğrulanamaz, "WhatsApp'ta açıldı" anlamındadır).
+- **Ayarlar**: Özellikler'de "WhatsApp ile bilgi gönderme" (açık/kapalı); Ayarlar > Bildirimler'de işletme adı (varsayılan "Fabe"), alt bilgi ve açma yöntemi (WhatsApp Web / masaüstü).
+- Güncellemede veriler aynen korunur (yalnız `telefon` sütunu ve `whatsapp_log` tablosu eklenir); yeni sürüm ilk açıldığında veritabanı yedeklenir.
+
 ## 1.14.0
 **Mağaza geç açılış**: mağaza geç açıldığı gün herkes geç kalmış görünmesin.
 - **Otomatik algılama**: günün ilk kart okutması (cihazdan gelen; elle eklenen sayılmaz) mağaza açılış saati sayılır. O gün beklenen kişilerin en erken mesai başlangıcından **10 dakikadan** fazla sonraysa o gün "geç açılış günü" olur (eşik Ayarlar > Genel'de). O gün herkesin başlangıcı, kendi başlangıcı ile açılış saatinden **büyük olanıdır** (saatlik izin kaydırması dahil); geç tolerans bunun üstüne uygulanır. Örnek: mesai 09:00, mağaza 09:40'ta açıldı: 09:42 gelen geç değil, 10:05 gelen 25 dk geç. Erken çıkış ve nöbet geldi/gelmedi hesabı değişmez.

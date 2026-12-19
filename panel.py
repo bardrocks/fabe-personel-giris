@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.14.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.15.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -210,6 +210,9 @@ CREATE TABLE IF NOT EXISTS gec_acilis(
   tarih TEXT PRIMARY KEY, saat TEXT, durum TEXT NOT NULL, aciklama TEXT, kim TEXT, zaman TEXT);
 CREATE TABLE IF NOT EXISTS gec_acilis_log(
   id INTEGER PRIMARY KEY, zaman TEXT, tarih TEXT, islem TEXT, saat TEXT, aciklama TEXT, kim TEXT);
+CREATE TABLE IF NOT EXISTS whatsapp_log(
+  id INTEGER PRIMARY KEY, kisi_no INTEGER NOT NULL, bas TEXT, bit TEXT, zaman TEXT, kim TEXT);
+CREATE INDEX IF NOT EXISTS ix_whatsapp_log_kisi ON whatsapp_log(kisi_no, id);
 """
 
 # Eski veritabanlarina eklenen sutunlar: (tablo, sutun tanimi). Yoksa ALTER TABLE ADD COLUMN.
@@ -220,7 +223,7 @@ YENI_SUTUNLAR = (
     ("personel_ayar", "calisma_gunleri TEXT"), ("personel_ayar", "ise_giris TEXT"), ("personel_ayar", "isten_cikis TEXT"),
     ("personel_ayar", "izin_devir REAL"),
     ("personel_ayar", "gorunen_ad TEXT"), ("personel_ayar", "silindi INTEGER DEFAULT 0"), ("personel", "kaynak TEXT"),
-    ("personel_ayar", "uyari_erteleme TEXT"),
+    ("personel_ayar", "uyari_erteleme TEXT"), ("personel_ayar", "telefon TEXT"),
     ("personel", "dbf_ise TEXT"), ("personel", "dbf_isten TEXT"),
 )
 
@@ -670,6 +673,7 @@ OZELLIKLER = {
     "puantaj": (True, False, "Puantaj ve fazla mesai", "Aylık puantaj ızgarası (X, İ, R, HT, RT, TÇ, G…), fazla mesai ve eksik süre, Excel çıktısı."),
     "izin_bakiye": (True, False, "Yıllık izin bakiyesi", "Kıdeme göre yıllık izin hakkı, kullanılan ve kalan gün (İzinler > Bakiye)."),
     "gec_acilis": (True, False, "Mağaza geç açılış", "Mağaza geç açılan günlerde geç kalma, ilk okutmaya (ya da elle girilen açılış saatine) göre hesaplanır; eşik ve mod Ayarlar > Genel'de."),
+    "whatsapp": (True, False, "WhatsApp ile bilgi gönderme", "Personele giriş-çıkış özetini (günlük / haftalık / aylık) WhatsApp'ta hazır mesaj olarak açar; telefonlar panelde elle girilir, mesaj sizin onayınızla gider."),
     "giris": (False, False, "Panel şifresi", "Panele kullanıcı adı ve şifreyle giriş; yönetici (tam yetki) ve izleyici (salt okunur) rolleri."),
     "bildirim": (False, False, "Telegram bildirimi", "Sabah/akşam özeti ve cihaz uyarısı Telegram'a gönderilir (Ayarlar > Bildirimler)."),
 }
@@ -2452,7 +2456,8 @@ def ayar_getir():
     oz = mc.oz
     with db() as con:
         yonetici_var = _yonetici_sayisi(con) > 0
-    return {"genel": mc.genel, "kategoriler": kat, "personel": liste, "yonetici_var": yonetici_var,
+        wa = whatsapp_ayarlari(con)
+    return {"genel": mc.genel, "whatsapp": wa, "kategoriler": kat, "personel": liste, "yonetici_var": yonetici_var,
             "ozellikler": [{"ad": a, "baslik": v[2], "aciklama": v[3], "acik": oz[a], "yakinda": v[1]}
                            for a, v in OZELLIKLER.items()]}
 
@@ -3232,13 +3237,15 @@ def _kisi_no(js):
     return k
 
 
-def personel_liste(silinenler=False):
+def personel_liste(silinenler=False, yonetici=False):
+    """yonetici=False: telefon / WhatsApp alanlari yanita HIC girmez."""
     bugun = simdi().date().isoformat()
     with db() as con:
         per = personel_sozluk(con)
         mc = MesaiCozucu(con)
         son = son_okutmalar(con)
         akt = aktif_kisiler(con, mc, per)
+        wa_son = _wa_son_harita(con) if yonetici else {}
     out = []
     for k, p in per.items():
         if p["silindi"] and not silinenler:
@@ -3252,6 +3259,9 @@ def personel_liste(silinenler=False):
                     "kategori_id": pa.get("kategori_id"), "kategori": kat.get("ad", ""), "son_okutma": son.get(k) or "",
                     "aktif": k in akt, "silindi": bool(p["silindi"]),
                     "ayrildi": bool(pa.get("isten_cikis") and pa["isten_cikis"] < bugun)})
+        if yonetici:
+            out[-1]["telefon"] = pa.get("telefon") or ""
+            out[-1]["wa_son"] = wa_son.get(k)
     out.sort(key=lambda x: x["ad"])
     return out
 
@@ -3300,9 +3310,16 @@ def personel_duzenle(js, istemci=""):
             if kid and not con.execute("SELECT 1 FROM kategori WHERE id=?", (kid,)).fetchone():
                 raise ValueError("Kategori bulunamadı")
             con.execute("UPDATE personel_ayar SET kategori_id=? WHERE kisi_no=?", (kid, k))
+        tel_yeni = None
+        if "telefon" in js:
+            tel_yeni = telefon_normalle(js.get("telefon"))
+            tel_eski = con.execute("SELECT telefon FROM personel_ayar WHERE kisi_no=?", (k,)).fetchone()[0] or ""
+            con.execute("UPDATE personel_ayar SET telefon=? WHERE kisi_no=?", (tel_yeni or None, k))
+            if tel_yeni != tel_eski:  # numara kayda tam yazilmaz: son 4 hane
+                _pers_log(con, "telefon", k, _tel_maske(tel_eski), _tel_maske(tel_yeni), istemci)
         yeni = ad_ham(_personel_getir(con, k), k)
         _pers_log(con, "duzenle", k, eski, yeni, istemci)
-    return {"kisi_no": k}
+    return {"kisi_no": k} if tel_yeni is None else {"kisi_no": k, "telefon": tel_yeni}
 
 
 def personel_isten_ayrildi(js, istemci=""):
@@ -3355,6 +3372,194 @@ def personel_sil(js, istemci=""):
 
 def personel_geri_al(js, istemci=""):
     return _personel_bayrak(js, istemci, False)
+
+
+# ----------------------------------------------------------------- WhatsApp (hazir mesaj; disariya istek YOK)
+WA_ARALIK_MAX = 31
+WA_YONTEMLER = ("web", "masaustu")
+_GUN_KISA = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+
+
+def telefon_normalle(v):
+    """'0532 123 45 67', '5321234567', '+90 (532) 123-45-67', '0090532...' -> '905321234567'. Bos -> ''. Gecersiz -> ValueError."""
+    t = str(v or "").strip()
+    if not t:
+        return ""
+    if re.search(r"[^\d\s\-().+/]", t) or t.count("+") > (1 if t.startswith("+") else 0):
+        raise ValueError("Telefon numarası yalnız rakam, boşluk, tire, parantez ve başta + içerebilir")
+    artili = t.startswith("+")
+    d = re.sub(r"\D", "", t)
+    if artili or d.startswith("00"):
+        d = d[2:] if d.startswith("00") else d
+        if not d.startswith("90"):
+            raise ValueError("Yalnız Türkiye cep numaraları (+90 5xx xxx xx xx) desteklenir")
+        d = d[2:]
+    elif len(d) == 12 and d.startswith("90"):
+        d = d[2:]
+    if d.startswith("0"):
+        d = d[1:]
+    if not (len(d) == 10 and d.startswith("5")):
+        raise ValueError("Geçersiz telefon: cep numarası 05xx xxx xx xx (10 haneli, 5 ile başlayan) biçiminde olmalı")
+    return "90" + d
+
+
+def _tel_maske(t):
+    return ("***" + t[-4:]) if t else ""
+
+
+def _wa_son_harita(con):
+    out = {}
+    for r in con.execute("SELECT kisi_no, bas, bit, zaman FROM whatsapp_log ORDER BY id"):
+        out[r[0]] = {"zaman": r[3], "bas": r[1], "bit": r[2]}
+    return out
+
+
+def whatsapp_ayarlari(con):
+    y = ayar_oku(con, "wa_yontem", "web")
+    return {"isletme_adi": ayar_oku(con, "wa_isletme_adi", "") or "Fabe", "alt_bilgi": ayar_oku(con, "wa_alt_bilgi", ""),
+            "yontem": y if y in WA_YONTEMLER else "web"}
+
+
+def whatsapp_ayar_kaydet(js):
+    ad = " ".join(str(js.get("isletme_adi") or "").split())[:60]
+    alt = "\n".join(x.rstrip() for x in str(js.get("alt_bilgi") or "").replace("\r", "").split("\n"))[:300].strip()
+    y = js.get("yontem") or "web"
+    if y not in WA_YONTEMLER:
+        raise ValueError("Açma yöntemi web ya da masaustu olmalı")
+    with db() as con:
+        ayar_yaz(con, "wa_isletme_adi", ad)
+        ayar_yaz(con, "wa_alt_bilgi", alt)
+        ayar_yaz(con, "wa_yontem", y)
+        return whatsapp_ayarlari(con)
+
+
+def _wa_sure(dakika):
+    """125 -> '2 sa 5 dk', 45 -> '45 dk', 120 -> '2 sa'"""
+    h, m = divmod(max(0, int(dakika or 0)), 60)
+    return " ".join(p for p in (f"{h} sa" if h else "", f"{m} dk" if m else "") if p) or "0 dk"
+
+
+def _wa_gun(iso):
+    d = dt.date.fromisoformat(iso)
+    return f"{d.day:02d}.{d.month:02d} {_GUN_KISA[d.weekday()]}"
+
+
+def _wa_tarih(iso):
+    return f"{iso[8:10]}.{iso[5:7]}.{iso[:4]}"
+
+
+def whatsapp_aralik(bas, bit):
+    try:
+        b, e = dt.date.fromisoformat(str(bas)), dt.date.fromisoformat(str(bit))
+    except ValueError:
+        raise ValueError("Tarih YYYY-AA-GG biçiminde olmalı")
+    if e < b:
+        raise ValueError("Bitiş tarihi başlangıçtan önce olamaz")
+    if (e - b).days + 1 > WA_ARALIK_MAX:
+        raise ValueError(f"En fazla {WA_ARALIK_MAX} günlük dönem seçilebilir")
+    return b, e
+
+
+def whatsapp_mesaj(kisi_no, bas, bit):
+    """Tek kisi + donem icin WhatsApp metni. Sayilar personel_detay (kisi sayfasi) ile BIREBIR ayni kaynaktan gelir;
+    yalniz bu kisinin verisi yazilir (baska personelin adi/verisi girmez)."""
+    if not ozellik("whatsapp"):
+        raise ValueError("WhatsApp özelliği kapalı (Ayarlar > Özellikler)")
+    k = _kisi_no({"kisi_no": kisi_no})
+    b, e = whatsapp_aralik(bas, bit)
+    bas, bit = b.isoformat(), e.isoformat()
+    with db() as con:
+        p = personel_sozluk(con).get(k)
+        if p is None:
+            raise ValueError("Personel bulunamadı")
+        tel = (con.execute("SELECT telefon FROM personel_ayar WHERE kisi_no=?", (k,)).fetchone() or [""])[0] or ""
+        ay = whatsapp_ayarlari(con)
+        son = _wa_son_harita(con).get(k)
+        mc = MesaiCozucu(con)
+    d = personel_detay(k, bas, bit)
+    o, ad = d["ozet"], ad_soyad(p, k)
+    bugun = simdi().date().isoformat()
+    satirlar, acilis = [], {}
+    for s in sorted(d["gunler"], key=lambda x: x["tarih"]):
+        t, du = s["tarih"], s["durum"]
+        if du == "GELMEDİ":
+            icerik = "GELMEDİ" + (" (bugün, gün henüz bitmedi)" if s.get("bugun") else "")
+        elif du == "NÖBETE GELMEDİ":
+            icerik = "NÖBETE GELMEDİ"
+        elif du == "İZİNLİ":
+            icerik = f'İZİNLİ ({(mc.izin(k, t) or {}).get("tur") or "İzin"})'
+        elif du == "KAPALI":
+            icerik = "KAPALI" + (f' ({str(s["kapali"])[:40]})' if s.get("kapali") else "")
+        else:
+            notlar = []
+            if s["gec_dk"]:
+                notlar.append(f'{_wa_sure(s["gec_dk"])} geç')
+            if s["erken_dk"]:
+                notlar.append(f'{_wa_sure(s["erken_dk"])} erken çıkış')
+            if s.get("izin"):
+                notlar.append(f'izin: {s["izin"]}')
+            if s.get("kapali"):
+                notlar.append("mağaza kapalı gündü")
+            if s.get("mesai_acilis") and s["giris"]:
+                acilis[t] = s["mesai_acilis"]
+            if du == "GİRİŞ YOK":
+                icerik = f'GİRİŞ YOK (yalnız {s["cikis"]} okutması var)'
+            elif du == "İÇERİDE":
+                icerik = f'{s["giris"]} – içeride'
+            elif du == "ÇIKIŞ YOK":
+                icerik = f'{s["giris"]} – ÇIKIŞ YOK'
+            else:
+                icerik = f'{s["giris"]} – {s["cikis"]}  {_wa_sure(s["sure_dk"])}'
+            if notlar:
+                icerik += f'  ({", ".join(notlar)})'
+        satirlar.append(f"{_wa_gun(t)}  {icerik}")
+    donem = _wa_tarih(bas) if bas == bit else f"{_wa_tarih(bas)} – {_wa_tarih(bit)}"
+    ozet = [
+        f'Çalışılan gün: {o["gun"]}',
+        f'Toplam çalışma: {_wa_sure(o["calisma_dk"])}' + (" (mola düşülmüş)" if o["mola_dk"] else ""),
+        f'Geç kalma: {o["gec"]} kez, toplam {_wa_sure(o["gec_dk"])}' if o["gec"] else "Geç kalma: yok",
+        f'Erken çıkış: {o["erken"]} kez, toplam {_wa_sure(o["erken_dk"])}' if o["erken"] else "Erken çıkış: yok",
+        f'Gelmediği gün: {o["gelmedi"]}',
+    ]
+    if o["nobet_gelmedi"]:
+        ozet.append(f'Nöbete gelmediği gün: {o["nobet_gelmedi"]}')
+    ozet += [f'Eksik okutma: {o["giris_yok"] + o["cikis_yok"]}' +
+             (f' (giriş {o["giris_yok"]}, çıkış {o["cikis_yok"]})' if o["giris_yok"] + o["cikis_yok"] else ""),
+             f'İzinli gün: {o["izinli_gun"]}']
+    m = [f'*{ay["isletme_adi"]}* – giriş / çıkış bilgisi', f"Sayın {ad},", f"Dönem: {donem}", ""]
+    m += satirlar if satirlar else ["Bu dönemde gösterilecek gün yok."]
+    m += ["", "*Özet*"] + ozet
+    if acilis:
+        m += ["", "Not: mağaza geç açıldığı için geç kalma, açılış saatine göre hesaplandı (" +
+              ", ".join(f"{_wa_gun(t)[:5]} {a}" for t, a in sorted(acilis.items())) + ")."]
+    if ay["alt_bilgi"]:
+        m += ["", ay["alt_bilgi"]]
+    uyari = []
+    if not tel:
+        uyari.append("Bu kişi için telefon girilmemiş.")
+    if bit >= bugun:
+        uyari.append("Dönem bugünü ya da sonrasını içeriyor; bugünün kaydı henüz tamamlanmamış olabilir.")
+    if not satirlar:
+        uyari.append("Bu dönemde gösterilecek gün yok.")
+    return {"metin": "\n".join(m), "telefon": tel, "ad": ad, "kisi_no": k, "bas": bas, "bit": bit, "uyari": uyari, "son": son}
+
+
+def whatsapp_acildi_kaydet(js, kim=""):
+    """'WhatsApp'ta acildi' kaydi (gercek gonderim dogrulanamaz)."""
+    k = _kisi_no(js)
+    b, e = whatsapp_aralik(js.get("bas"), js.get("bit"))
+    with db() as con:
+        _personel_getir(con, k)
+        zaman = zstr(simdi())
+        con.execute("INSERT INTO whatsapp_log(kisi_no,bas,bit,zaman,kim) VALUES(?,?,?,?,?)", (k, b.isoformat(), e.isoformat(), zaman, str(kim or "")[:60]))
+    return {"kisi_no": k, "son": {"zaman": zaman, "bas": b.isoformat(), "bit": e.isoformat()}}
+
+
+def whatsapp_telefonlar():
+    """Telefonu olan kisiler + son acilma (yalniz yonetici). Numaralarin kendisi donmez."""
+    with db() as con:
+        tel = [r[0] for r in con.execute("SELECT kisi_no FROM personel_ayar WHERE telefon IS NOT NULL AND telefon != ''")]
+        return {"telefonlu": tel, "son": {str(k): v for k, v in _wa_son_harita(con).items()}}
 
 
 # ----------------------------------------------------------------- ana sayfa (Bugun) kartlari
@@ -3977,6 +4182,12 @@ class Istek(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _yonetici_mi(self):
+        """Sessiz yonetici denetimi (yanit gondermez): giris aciksa rol, kapaliysa yonetim sifresi (yoksa serbest)."""
+        if getattr(self, "_giris", False):
+            return bool(self._kul and self._kul["rol"] == "yonetici")
+        return self.yetkili()
+
     def _yonetici_sart(self):
         """Hassas uc noktalar (yedek, ...): giris aciksa SADECE yonetici, kapaliysa yonetim sifresi (varsa). True: devam."""
         if self._giris:
@@ -4073,7 +4284,14 @@ class Istek(BaseHTTPRequestHandler):
             if yol == "/api/izin":
                 return self.gonder(200, {"izinler": izin_listesi(q["bas"], q["bit"], q.get("kisi")), "turler": IZIN_TURLERI})
             if yol == "/api/personel_liste":
-                return self.gonder(200, personel_liste(q.get("silinenler") in ("1", "true")))
+                return self.gonder(200, personel_liste(q.get("silinenler") in ("1", "true"), yonetici=self._yonetici_mi()))
+            if yol in ("/api/whatsapp/mesaj", "/api/whatsapp/telefonlar"):
+                if not self._yonetici_sart():
+                    return
+                if yol.endswith("telefonlar"):
+                    return self.gonder(200, whatsapp_telefonlar())
+                ham = {a: v[0] for a, v in parse_qs(urlparse(self.path).query).items()}  # sorgu() tarihleri sessizce duzeltir; burada katı
+                return self.gonder(200, whatsapp_mesaj(ham.get("kisi_no"), ham.get("bas"), ham.get("bit")))
             if yol == "/api/tanimsiz_numaralar":
                 return self.gonder(200, tanimsiz_numaralar())
             if yol == "/api/surum":
@@ -4208,6 +4426,11 @@ class Istek(BaseHTTPRequestHandler):
                     return self.gonder(200, duzeltme_islem[yol](json.loads(govde), self.client_address[0]))
                 except (ValueError, KeyError, TypeError) as e:
                     return self.gonder(400, {"hata": str(e)})
+            if yol == "/api/ayar/whatsapp_acildi":
+                try:
+                    return self.gonder(200, whatsapp_acildi_kaydet(json.loads(govde), (self._kul or {}).get("ad") or self.client_address[0]))
+                except (ValueError, KeyError, TypeError) as e:
+                    return self.gonder(400, {"hata": str(e)})
             if yol in ("/api/ayar/gec_acilis", "/api/ayar/gec_acilis_sil"):
                 try:
                     js = json.loads(govde)
@@ -4242,7 +4465,7 @@ class Istek(BaseHTTPRequestHandler):
                           "/api/kullanici/ekle": kullanici_ekle, "/api/kullanici/sil": kullanici_sil,
                           "/api/kullanici/sifre": kullanici_sifre, "/api/kullanici/rol": kullanici_rol,
                           "/api/ayar/bildirim": bildirim_kaydet, "/api/ayar/bildirim_test": lambda js: bildirim_test(),
-                          "/api/ayar/ozellik": ozellik_ayarla, "/api/ayar/izin_devir": ayar_izin_devir, "/api/ayar/kapali_gun": kapali_gun_ekle, "/api/ayar/guncelleme_ayar": ayar_guncelleme,
+                          "/api/ayar/ozellik": ozellik_ayarla, "/api/ayar/whatsapp_ayar": whatsapp_ayar_kaydet, "/api/ayar/izin_devir": ayar_izin_devir, "/api/ayar/kapali_gun": kapali_gun_ekle, "/api/ayar/guncelleme_ayar": ayar_guncelleme,
                           "/api/ayar/kapali_gun_sil": kapali_gun_sil}
             if yol in ayar_islem:
                 try:
