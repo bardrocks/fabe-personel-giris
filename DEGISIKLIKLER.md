@@ -3,6 +3,9 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.16.1
+- Personel telefonunda yurt dışı numaralar (ülke koduyla, ör. +7 705…, +380…) kabul edilir.
+
 ## 1.16.0
 **WhatsApp: rapor resmi + süre kaldırıldı**
 - **Resim yöntemi (varsayılan)**: WhatsApp'ta aç'a basınca raporun temiz, beyaz zeminli **resmi panoya kopyalanır** ve sohbet kısa bir mesajla açılır ("Merhaba AD, DÖNEM giriş-çıkış bilginiz aşağıdadır. – Fabe"); sohbete **Ctrl+V** yapıp Gönder'e basarsınız. Pencerede resmin önizlemesi, **Resmi kopyala** ve **Resmi indir** düğmeleri vardır. Toplu gönderimde her kişi için kendi resmi kopyalanır.

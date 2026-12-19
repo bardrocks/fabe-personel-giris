@@ -2126,7 +2126,7 @@ async function waTelYukle() {  // sessiz: yetki yoksa/şifre girilmemişse simge
     if (r.ok) WA_TEL = new Set((await r.json()).telefonlu);
   } catch (e) {}
 }
-const telGoster = t => /^905\d{9}$/.test(t || "") ? `0${t.slice(2, 5)} ${t.slice(5, 8)} ${t.slice(8, 10)} ${t.slice(10)}` : (t || "");
+const telGoster = t => /^905\d{9}$/.test(t || "") ? `0${t.slice(2, 5)} ${t.slice(5, 8)} ${t.slice(8, 10)} ${t.slice(10)}` : (t ? "+" + t : "");
 const waZaman = z => z ? `${z.slice(8, 10)}.${z.slice(5, 7)}.${z.slice(0, 4)} ${z.slice(11, 16)}` : "";
 const waDonemYazi = (b, e) => b === e ? tarihNokta(b) : `${tarihNokta(b)} – ${tarihNokta(e)}`;
 function waUrl(yontem, tel, metin) {

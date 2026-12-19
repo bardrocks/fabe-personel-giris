@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.16.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.16.1"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -3382,25 +3382,31 @@ _GUN_KISA = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
 def telefon_normalle(v):
-    """'0532 123 45 67', '5321234567', '+90 (532) 123-45-67', '0090532...' -> '905321234567'. Bos -> ''. Gecersiz -> ValueError."""
+    """'0532 123 45 67', '5321234567', '+90 (532) 123-45-67', '0090532...' -> '905321234567'.
+    Yurt disi: '+7 705 282 82 51', '0077052828251' ya da ulke koduyla yazilmis '77052828251' -> '77052828251'.
+    Bos -> ''. Gecersiz -> ValueError."""
     t = str(v or "").strip()
     if not t:
         return ""
     if re.search(r"[^\d\s\-().+/]", t) or t.count("+") > (1 if t.startswith("+") else 0):
         raise ValueError("Telefon numarası yalnız rakam, boşluk, tire, parantez ve başta + içerebilir")
-    artili = t.startswith("+")
     d = re.sub(r"\D", "", t)
-    if artili or d.startswith("00"):
-        d = d[2:] if d.startswith("00") else d
-        if not d.startswith("90"):
-            raise ValueError("Yalnız Türkiye cep numaraları (+90 5xx xxx xx xx) desteklenir")
+    ulkeli = t.startswith("+") or d.startswith("00")
+    if d.startswith("00"):
         d = d[2:]
-    elif len(d) == 12 and d.startswith("90"):
+    if len(d) == 12 and d.startswith("90"):
         d = d[2:]
-    if d.startswith("0"):
+    elif not ulkeli and len(d) == 11 and d.startswith("0"):
         d = d[1:]
+    elif ulkeli or (11 <= len(d) <= 15 and d[0] not in "05"):  # basinda + yoksa 0/5 ile baslayan uzun numara yanlis yazilmis TR numarasidir
+        # yurt disi numara (ulke koduyla)
+        if d.startswith("90"):
+            raise ValueError("Geçersiz Türkiye numarası: +90 5xx xxx xx xx biçiminde olmalı")
+        if not (8 <= len(d) <= 15) or d.startswith("0"):
+            raise ValueError("Geçersiz yurt dışı numara: ülke koduyla yazın (ör. +7 705 282 82 51)")
+        return d
     if not (len(d) == 10 and d.startswith("5")):
-        raise ValueError("Geçersiz telefon: cep numarası 05xx xxx xx xx (10 haneli, 5 ile başlayan) biçiminde olmalı")
+        raise ValueError("Geçersiz telefon: cep numarası 05xx xxx xx xx ya da ülke koduyla yurt dışı numara olmalı")
     return "90" + d
 
 
