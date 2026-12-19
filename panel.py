@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.15.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.16.0"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -3377,6 +3377,7 @@ def personel_geri_al(js, istemci=""):
 # ----------------------------------------------------------------- WhatsApp (hazir mesaj; disariya istek YOK)
 WA_ARALIK_MAX = 31
 WA_YONTEMLER = ("web", "masaustu")
+WA_SABLON = "Merhaba {ad}, {donem} giriş-çıkış bilginiz aşağıdadır. – {isletme}"
 _GUN_KISA = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
@@ -3417,7 +3418,7 @@ def _wa_son_harita(con):
 def whatsapp_ayarlari(con):
     y = ayar_oku(con, "wa_yontem", "web")
     return {"isletme_adi": ayar_oku(con, "wa_isletme_adi", "") or "Fabe", "alt_bilgi": ayar_oku(con, "wa_alt_bilgi", ""),
-            "yontem": y if y in WA_YONTEMLER else "web"}
+            "yontem": y if y in WA_YONTEMLER else "web", "sablon": ayar_oku(con, "wa_sablon", "") or WA_SABLON}
 
 
 def whatsapp_ayar_kaydet(js):
@@ -3426,7 +3427,9 @@ def whatsapp_ayar_kaydet(js):
     y = js.get("yontem") or "web"
     if y not in WA_YONTEMLER:
         raise ValueError("Açma yöntemi web ya da masaustu olmalı")
+    sab = " ".join(str(js.get("sablon") or "").split())[:300]
     with db() as con:
+        ayar_yaz(con, "wa_sablon", "" if sab == WA_SABLON else sab)
         ayar_yaz(con, "wa_isletme_adi", ad)
         ayar_yaz(con, "wa_alt_bilgi", alt)
         ayar_yaz(con, "wa_yontem", y)
@@ -3434,9 +3437,8 @@ def whatsapp_ayar_kaydet(js):
 
 
 def _wa_sure(dakika):
-    """125 -> '2 sa 5 dk', 45 -> '45 dk', 120 -> '2 sa'"""
-    h, m = divmod(max(0, int(dakika or 0)), 60)
-    return " ".join(p for p in (f"{h} sa" if h else "", f"{m} dk" if m else "") if p) or "0 dk"
+    """Yalniz dakika (gun suresi/toplam calisma suresi WhatsApp'ta gosterilmez): 65 -> '65 dk'"""
+    return f"{max(0, int(dakika or 0))} dk"
 
 
 def _wa_gun(iso):
@@ -3479,59 +3481,72 @@ def whatsapp_mesaj(kisi_no, bas, bit):
     d = personel_detay(k, bas, bit)
     o, ad = d["ozet"], ad_soyad(p, k)
     bugun = simdi().date().isoformat()
-    satirlar, acilis = [], {}
+    satirlar, acilis, gunler = [], {}, []
     for s in sorted(d["gunler"], key=lambda x: x["tarih"]):
         t, du = s["tarih"], s["durum"]
+        giris = cikis = ""
+        rozet = []  # (tur, yazi): tur renk icin: gec | erken | kirmizi | izin | kapali | gri
         if du == "GELMEDİ":
-            icerik = "GELMEDİ" + (" (bugün, gün henüz bitmedi)" if s.get("bugun") else "")
+            tur, icerik = "gelmedi", "GELMEDİ" + (" (bugün, gün henüz bitmedi)" if s.get("bugun") else "")
+            rozet.append(("kirmizi", "GELMEDİ" + (" (bugün)" if s.get("bugun") else "")))
         elif du == "NÖBETE GELMEDİ":
-            icerik = "NÖBETE GELMEDİ"
+            tur, icerik = "gelmedi", "NÖBETE GELMEDİ"; rozet.append(("kirmizi", icerik))
         elif du == "İZİNLİ":
-            icerik = f'İZİNLİ ({(mc.izin(k, t) or {}).get("tur") or "İzin"})'
+            tur, icerik = "izinli", f'İZİNLİ ({(mc.izin(k, t) or {}).get("tur") or "İzin"})'; rozet.append(("izin", icerik))
         elif du == "KAPALI":
-            icerik = "KAPALI" + (f' ({str(s["kapali"])[:40]})' if s.get("kapali") else "")
+            tur, icerik = "kapali", "KAPALI" + (f' ({str(s["kapali"])[:40]})' if s.get("kapali") else ""); rozet.append(("kapali", icerik))
         else:
+            giris, cikis = s["giris"], s["cikis"]
             notlar = []
             if s["gec_dk"]:
-                notlar.append(f'{_wa_sure(s["gec_dk"])} geç')
+                notlar.append(f'{_wa_sure(s["gec_dk"])} geç'); rozet.append(("gec", notlar[-1]))
             if s["erken_dk"]:
-                notlar.append(f'{_wa_sure(s["erken_dk"])} erken çıkış')
+                notlar.append(f'{_wa_sure(s["erken_dk"])} erken çıkış'); rozet.append(("erken", notlar[-1]))
             if s.get("izin"):
-                notlar.append(f'izin: {s["izin"]}')
+                notlar.append(f'izin: {s["izin"]}'); rozet.append(("izin", notlar[-1]))
             if s.get("kapali"):
-                notlar.append("mağaza kapalı gündü")
+                notlar.append("mağaza kapalı gündü"); rozet.append(("kapali", notlar[-1]))
             if s.get("mesai_acilis") and s["giris"]:
                 acilis[t] = s["mesai_acilis"]
             if du == "GİRİŞ YOK":
-                icerik = f'GİRİŞ YOK (yalnız {s["cikis"]} okutması var)'
+                tur, icerik = "eksik", f'GİRİŞ YOK (yalnız {s["cikis"]} okutması var)'; rozet.insert(0, ("kirmizi", "GİRİŞ YOK")); giris, cikis = "", s["cikis"]
             elif du == "İÇERİDE":
-                icerik = f'{s["giris"]} – içeride'
+                tur, icerik = "iceride", f'{s["giris"]} – içeride'; rozet.insert(0, ("izin", "İÇERİDE"))
             elif du == "ÇIKIŞ YOK":
-                icerik = f'{s["giris"]} – ÇIKIŞ YOK'
+                tur, icerik = "eksik", f'{s["giris"]} – ÇIKIŞ YOK'; rozet.insert(0, ("kirmizi", "ÇIKIŞ YOK"))
             else:
-                icerik = f'{s["giris"]} – {s["cikis"]}  {_wa_sure(s["sure_dk"])}'
+                tur, icerik = "ok", f'{s["giris"]} – {s["cikis"]}'
             if notlar:
                 icerik += f'  ({", ".join(notlar)})'
+            if tur == "ok" and (s["gec_dk"] or s["erken_dk"]):
+                tur = "gec" if s["gec_dk"] else "erken"
         satirlar.append(f"{_wa_gun(t)}  {icerik}")
+        gunler.append({"tarih": f"{t[8:10]}.{t[5:7]}", "tarih_iso": t, "gun": _GUN_KISA[dt.date.fromisoformat(t).weekday()], "giris": giris, "cikis": cikis,
+                       "tur": tur, "rozet": [{"tur": a, "yazi": b} for a, b in rozet], "gec_dk": s["gec_dk"] if giris or cikis else 0,
+                       "erken_dk": s["erken_dk"] if giris or cikis else 0})
     donem = _wa_tarih(bas) if bas == bit else f"{_wa_tarih(bas)} – {_wa_tarih(bit)}"
+    eksik = o["giris_yok"] + o["cikis_yok"]
     ozet = [
         f'Çalışılan gün: {o["gun"]}',
-        f'Toplam çalışma: {_wa_sure(o["calisma_dk"])}' + (" (mola düşülmüş)" if o["mola_dk"] else ""),
         f'Geç kalma: {o["gec"]} kez, toplam {_wa_sure(o["gec_dk"])}' if o["gec"] else "Geç kalma: yok",
         f'Erken çıkış: {o["erken"]} kez, toplam {_wa_sure(o["erken_dk"])}' if o["erken"] else "Erken çıkış: yok",
         f'Gelmediği gün: {o["gelmedi"]}',
     ]
     if o["nobet_gelmedi"]:
         ozet.append(f'Nöbete gelmediği gün: {o["nobet_gelmedi"]}')
-    ozet += [f'Eksik okutma: {o["giris_yok"] + o["cikis_yok"]}' +
-             (f' (giriş {o["giris_yok"]}, çıkış {o["cikis_yok"]})' if o["giris_yok"] + o["cikis_yok"] else ""),
+    ozet += [f'Eksik okutma: {eksik}' + (f' (giriş {o["giris_yok"]}, çıkış {o["cikis_yok"]})' if eksik else ""),
              f'İzinli gün: {o["izinli_gun"]}']
+    ozet_veri = {"calisilan_gun": o["gun"], "gec_sayi": o["gec"], "gec_dk": o["gec_dk"], "erken_sayi": o["erken"], "erken_dk": o["erken_dk"],
+                 "gelmedi": o["gelmedi"], "nobet_gelmedi": o["nobet_gelmedi"], "eksik_okutma": eksik, "giris_yok": o["giris_yok"],
+                 "cikis_yok": o["cikis_yok"], "izinli_gun": o["izinli_gun"]}
     m = [f'*{ay["isletme_adi"]}* – giriş / çıkış bilgisi', f"Sayın {ad},", f"Dönem: {donem}", ""]
     m += satirlar if satirlar else ["Bu dönemde gösterilecek gün yok."]
     m += ["", "*Özet*"] + ozet
+    acilis_notu = ""
     if acilis:
-        m += ["", "Not: mağaza geç açıldığı için geç kalma, açılış saatine göre hesaplandı (" +
-              ", ".join(f"{_wa_gun(t)[:5]} {a}" for t, a in sorted(acilis.items())) + ")."]
+        acilis_notu = ("Not: mağaza geç açıldığı için geç kalma, açılış saatine göre hesaplandı (" +
+                       ", ".join(f"{_wa_gun(t)[:5]} {a}" for t, a in sorted(acilis.items())) + ").")
+        m += ["", acilis_notu]
     if ay["alt_bilgi"]:
         m += ["", ay["alt_bilgi"]]
     uyari = []
@@ -3541,7 +3556,12 @@ def whatsapp_mesaj(kisi_no, bas, bit):
         uyari.append("Dönem bugünü ya da sonrasını içeriyor; bugünün kaydı henüz tamamlanmamış olabilir.")
     if not satirlar:
         uyari.append("Bu dönemde gösterilecek gün yok.")
-    return {"metin": "\n".join(m), "telefon": tel, "ad": ad, "kisi_no": k, "bas": bas, "bit": bit, "uyari": uyari, "son": son}
+    kisa = ay["sablon"].replace("{ad}", ad).replace("{donem}", donem).replace("{isletme}", ay["isletme_adi"])
+    an = simdi()
+    # telefon numarasi yalniz "telefon" alaninda; resim/yapilandirilmis veride YOK
+    return {"metin": "\n".join(m), "kisa": kisa, "telefon": tel, "ad": ad, "kisi_no": k, "bas": bas, "bit": bit, "uyari": uyari, "son": son,
+            "baslik": ay["isletme_adi"], "donem": donem, "alt_bilgi": ay["alt_bilgi"], "acilis_notu": acilis_notu,
+            "olusturma": f"{an.day:02d}.{an.month:02d}.{an.year} {an.hour:02d}:{an.minute:02d}", "gunler": gunler, "ozet": ozet_veri}
 
 
 def whatsapp_acildi_kaydet(js, kim=""):

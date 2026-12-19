@@ -372,6 +372,14 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
 #wa-metin{width:100%;min-height:230px;max-height:46vh;box-sizing:border-box;resize:vertical;font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;padding:10px;border-radius:8px;border:1px solid var(--cizgi);background:var(--kart2);color:var(--yazi)}
 .wa-dugmeler{margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .wa-uyari{margin:6px 0 0;font-size:12.5px;color:var(--sari)}
+.wa-sek{display:flex;gap:16px;margin:12px 0 0;font-size:13px;flex-wrap:wrap}
+.wa-sek label{display:flex;gap:6px;align-items:center;cursor:pointer}
+#wa-metin.kisa{min-height:64px;height:64px}
+#wa-onizleme-kap{margin:10px 0 0;text-align:center;background:#fff;border:1px solid var(--cizgi);border-radius:8px;padding:6px}
+#wa-onizleme{max-width:100%;max-height:190px;object-fit:contain;display:block;margin:0 auto}
+.wa-bilgi{margin:10px 0 0;padding:10px 12px;border-radius:8px;border:1px solid var(--yesil);background:var(--yesil-z);font-size:13.5px;font-weight:600}
+.wa-bilgi.uyari{border-color:var(--sari);background:var(--sari-z)}
+.wa-bilgi small{display:block;font-weight:400;margin-top:3px;opacity:.85}
 @media (max-width:520px){#wa-l-hafta{grid-column:1/-1}}
 </style>
 </head>
@@ -706,7 +714,8 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
       <div class="form">
         <label>İşletme adı (mesaj başlığı)<input id="wa-a-ad" maxlength="60" placeholder="Fabe" autocomplete="off"></label>
         <label>Açma yöntemi<select id="wa-a-yontem"><option value="web">WhatsApp Web (tarayıcıda)</option><option value="masaustu">WhatsApp masaüstü uygulaması</option></select></label>
-        <label class="tam">Alt bilgi (isteğe bağlı, mesajın sonuna eklenir)<textarea id="wa-a-alt" rows="2" maxlength="300" style="width:100%;box-sizing:border-box"></textarea></label>
+        <label class="tam">Kısa mesaj şablonu (resimle birlikte açılır; {ad} {donem} {isletme} yer tutucuları)<input id="wa-a-sablon" maxlength="300" autocomplete="off"></label>
+        <label class="tam">Alt bilgi (isteğe bağlı, mesajın sonuna / resmin altına eklenir)<textarea id="wa-a-alt" rows="2" maxlength="300" style="width:100%;box-sizing:border-box"></textarea></label>
       </div>
       <p style="margin:12px 0 0;display:flex;gap:8px;justify-content:flex-end"><button class="d ana" id="wa-a-kaydet">Kaydet</button></p>
     </div>
@@ -775,10 +784,16 @@ details summary{cursor:pointer;color:var(--soluk);font-size:13px;margin:6px 0}
     <div class="wa-toplu gizli" id="wa-toplu"><div class="wa-ilerle" id="wa-ilerle"></div><div class="wa-liste" id="wa-liste"></div></div>
     <div class="wa-kisi" id="wa-kisi"></div>
     <div id="wa-uyari" class="wa-uyari"></div>
-    <textarea id="wa-metin" aria-label="Mesaj önizlemesi (göndermeden önce düzenleyebilirsiniz)" spellcheck="false"></textarea>
-    <p class="soluk" style="margin:6px 0 0;font-size:12px">Mesaj WhatsApp'ta hazır yazılı açılır; <b>Gönder</b>'e siz basarsınız. "Açıldı" kaydı gerçek gönderimi doğrulamaz.</p>
+    <div class="wa-sek"><b>Gönderim:</b>
+      <label><input type="radio" name="wa-sek" value="resim" checked> Resim (panoya kopyalanır)</label><label><input type="radio" name="wa-sek" value="metin"> Metin</label></div>
+    <div id="wa-onizleme-kap"><img id="wa-onizleme" alt="Rapor resmi önizlemesi"></div>
+    <div class="soluk" id="wa-metin-et" style="margin:10px 0 4px;font-size:12px"></div>
+    <textarea id="wa-metin" aria-label="Mesaj (göndermeden önce düzenleyebilirsiniz)" spellcheck="false"></textarea>
+    <div id="wa-bilgi" class="wa-bilgi gizli"></div>
+    <p class="soluk" style="margin:6px 0 0;font-size:12px">WhatsApp'ta mesaj hazır yazılı açılır; <b>Gönder</b>'e siz basarsınız. "Açıldı" kaydı gerçek gönderimi doğrulamaz.</p>
     <div class="wa-dugmeler">
       <button class="d" id="wa-atla">Atla</button><button class="d" id="wa-kopyala">Metni kopyala</button>
+      <button class="d" id="wa-resim-indir">Resmi indir</button><button class="d" id="wa-resim-kopya">Resmi kopyala</button>
       <button class="d ana" id="wa-ac">WhatsApp'ta aç</button><button class="d ana" id="wa-sonraki">Sonraki ›</button>
     </div>
   </div>
@@ -2159,6 +2174,8 @@ async function waAc({kisiler}) {
   $("#wa-toplu").classList.toggle("gizli", !toplu);
   $("#wa-atla").classList.toggle("gizli", !toplu); $("#wa-sonraki").classList.toggle("gizli", !toplu);
   waVarsayilanlar();
+  let sek = "resim"; try { sek = localStorage.getItem("wa_sek") === "metin" ? "metin" : "resim"; } catch (e) {}
+  document.querySelector(`input[name="wa-sek"][value="${sek}"]`).checked = true;
   $("#wa-modal").classList.remove("gizli");
   waGoster();
 }
@@ -2174,32 +2191,122 @@ function waListeCiz() {
     return `<span class="wa-chip${su ? " su" : ""}${d === "acildi" ? " ok" : ""}${d === "atlandi" ? " atla" : ""}" data-wa-k="${k}">${d === "acildi" ? "✓ " : ""}${adl(k)}${d === "atlandi" ? " · atlandı" : ""}</span>`;
   }).join("");
 }
+// ---- rapor resmi (canvas): beyaz zemin, 1080 css px genişlik, 2x keskinlik. Süre gösterilmez; telefon yok.
+function waResimCiz(r) {
+  const W = 1080, PAD = 48, S = 2, FONT = '"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
+  const RENK = {gec: ["#fef3c7", "#92400e"], erken: ["#ede9fe", "#5b21b6"], kirmizi: ["#fee2e2", "#b91c1c"], izin: ["#cffafe", "#0e7490"], kapali: ["#e5e7eb", "#374151"]};
+  const olc = document.createElement("canvas").getContext("2d");
+  const font = (px, kalin) => `${kalin ? "700 " : "400 "}${px}px ${FONT}`;
+  const sar = (t, px, genis) => { olc.font = font(px); const out = []; let satir = "";
+    for (const k of String(t).split(/\s+/)) { const dn = satir ? satir + " " + k : k; if (olc.measureText(dn).width > genis && satir) { out.push(satir); satir = k; } else satir = dn; }
+    if (satir) out.push(satir); return out; };
+  const X = {tarih: PAD + 16, gun: PAD + 200, giris: PAD + 296, cikis: PAD + 420, not: PAD + 548}, NOTW = W - PAD - 16 - X.not;
+  // satır yerleşimi (rozetler sığmazsa alt satıra)
+  olc.font = font(21, true);
+  const satirlar = r.gunler.map(g => { const roz = g.rozet.map(z => { let t = z.yazi; while (olc.measureText(t).width + 28 > NOTW && t.length > 4) t = t.slice(0, -2); if (t !== z.yazi) t += "…"; return {tur: z.tur, t, w: olc.measureText(t).width + 28}; });
+    const dizi = []; let x = 0, ln = 0; for (const z of roz) { if (x && x + z.w > NOTW) { ln++; x = 0; } dizi.push(Object.assign({x, ln}, z)); x += z.w + 8; }
+    return {g, dizi, h: Math.max(56, 18 + (ln + 1) * 38 + (ln ? 0 : 0))}; });
+  const o = r.ozet, eks = o.eksik_okutma ? `${o.eksik_okutma} (giriş ${o.giris_yok}, çıkış ${o.cikis_yok})` : "0";
+  const kutular = [["Çalışılan gün", String(o.calisilan_gun)], ["Geç kalma", o.gec_sayi ? `${o.gec_sayi} kez · toplam ${o.gec_dk} dk` : "yok"],
+    ["Erken çıkış", o.erken_sayi ? `${o.erken_sayi} kez · toplam ${o.erken_dk} dk` : "yok"], ["Gelmediği gün", String(o.gelmedi)],
+    ["Eksik okutma", eks], ["İzinli gün", String(o.izinli_gun)]].concat(o.nobet_gelmedi ? [["Nöbete gelmediği gün", String(o.nobet_gelmedi)]] : []);
+  const notlar = [].concat(r.acilis_notu ? sar(r.acilis_notu, 20, W - 2 * PAD - 56) : [], r.alt_bilgi ? r.alt_bilgi.split("\n").flatMap(l => sar(l || " ", 20, W - 2 * PAD - 56)) : []);
+  const tabloY = 300, govdeY = tabloY + 50, bosMesaj = !satirlar.length;
+  const govdeH = bosMesaj ? 70 : satirlar.reduce((t, x) => t + x.h, 0);
+  const ozetY = govdeY + govdeH + 36, ozetH = 76 + Math.ceil(kutular.length / 2) * 84 + (notlar.length ? 18 + notlar.length * 28 : 0);
+  const H = ozetY + ozetH + 70;
+  const c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
+  const g = c.getContext("2d"); g.scale(S, S); g.textBaseline = "alphabetic";
+  const yaz = (t, x, y, px, kalin, renk, hiza) => { g.font = font(px, kalin); g.fillStyle = renk; g.textAlign = hiza || "left"; g.fillText(t, x, y); };
+  const yuv = (x, y, w, h, rd, dolgu) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, rd); else g.rect(x, y, w, h); g.fillStyle = dolgu; g.fill(); };
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#2563eb"; g.fillRect(0, 0, W, 10);
+  yaz(r.baslik, PAD, 82, 42, true, "#0f172a"); yaz("Giriş / Çıkış Bilgisi", PAD, 122, 26, false, "#475569");
+  g.fillStyle = "#e2e8f0"; g.fillRect(PAD, 150, W - 2 * PAD, 2);
+  yaz(r.ad, PAD, 208, 36, true, "#0f172a"); yaz("Dönem: " + r.donem, PAD, 252, 26, false, "#334155");
+  yuv(PAD, tabloY, W - 2 * PAD, 46, 8, "#eef2f7");
+  [["Tarih", X.tarih], ["Gün", X.gun], ["Giriş", X.giris], ["Çıkış", X.cikis], ["Not", X.not]].forEach(([t, x]) => yaz(t, x, tabloY + 31, 21, true, "#475569"));
+  if (bosMesaj) yaz("Bu dönemde gösterilecek gün yok.", PAD + 16, govdeY + 42, 24, false, "#64748b");
+  let y = govdeY;
+  satirlar.forEach((sr, i) => {
+    if (i % 2) { g.fillStyle = "#f8fafc"; g.fillRect(PAD, y, W - 2 * PAD, sr.h); }
+    g.fillStyle = "#e5e7eb"; g.fillRect(PAD, y + sr.h - 1, W - 2 * PAD, 1);
+    const ty = y + 36, gg = sr.g;
+    yaz(gg.tarih_iso.slice(8, 10) + "." + gg.tarih_iso.slice(5, 7) + "." + gg.tarih_iso.slice(0, 4), X.tarih, ty, 24, true, "#0f172a");
+    yaz(gg.gun, X.gun, ty, 24, false, gg.gun === "Paz" || gg.gun === "Cmt" ? "#7c3aed" : "#334155");
+    yaz(gg.giris || "–", X.giris, ty, 24, false, gg.giris ? "#0f172a" : "#94a3b8"); yaz(gg.cikis || "–", X.cikis, ty, 24, false, gg.cikis ? "#0f172a" : "#94a3b8");
+    sr.dizi.forEach(z => { const px = X.not + z.x, py = y + 10 + z.ln * 38; yuv(px, py, z.w, 32, 16, RENK[z.tur][0]); yaz(z.t, px + 14, py + 23, 21, true, RENK[z.tur][1]); });
+    y += sr.h;
+  });
+  yuv(PAD, ozetY, W - 2 * PAD, ozetH, 14, "#f1f5f9");
+  yaz("Özet", PAD + 28, ozetY + 48, 28, true, "#0f172a");
+  const kw = (W - 2 * PAD - 56) / 2;
+  kutular.forEach(([e, v], i) => { const x = PAD + 28 + (i % 2) * kw, yy = ozetY + 76 + Math.floor(i / 2) * 84; yaz(e, x, yy + 24, 20, false, "#64748b"); yaz(v, x, yy + 60, 28, true, "#0f172a"); });
+  if (notlar.length) { const y0 = ozetY + 76 + Math.ceil(kutular.length / 2) * 84 + 18; notlar.forEach((t, i) => yaz(t, PAD + 28, y0 + 6 + i * 28, 20, false, "#475569")); }
+  yaz("Oluşturulma: " + r.olusturma, W - PAD, H - 28, 19, false, "#94a3b8", "right");
+  return c;
+}
+const waResimBlob = r => new Promise((ok, hata) => { try { waResimCiz(r).toBlob(b => b ? ok(b) : hata(new Error("Resim oluşturulamadı")), "image/png"); } catch (e) { hata(e); } });
+const waMod = () => (document.querySelector('input[name="wa-sek"]:checked') || {}).value || "resim";
+function waBilgi(durum, metin, alt) {
+  const b = $("#wa-bilgi"); b.classList.toggle("gizli", !durum); b.classList.toggle("uyari", durum === "uyari");
+  b.innerHTML = durum ? esc(metin) + (alt ? `<small>${esc(alt)}</small>` : "") : "";
+}
+// Panoya resim: ClipboardItem + blob Promise. Çağıran bu fonksiyonu kullanıcı hareketinin İÇİNDE, ilk iş olarak çağırmalı (await'siz).
+function waResimKopyala(blobP) {
+  if (!window.isSecureContext) return Promise.resolve({ok: false, neden: "güvenli olmayan bağlam (http ile LAN adresi); panoya yazma yalnız localhost ya da https üzerinde çalışır"});
+  if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return Promise.resolve({ok: false, neden: "bu tarayıcı panoya resim yazmayı desteklemiyor"});
+  try { return navigator.clipboard.write([new ClipboardItem({"image/png": blobP})]).then(() => ({ok: true}), e => ({ok: false, neden: (e && (e.message || e.name)) || "pano izni verilmedi"})); }
+  catch (e) { return Promise.resolve({ok: false, neden: e.message || String(e)}); }
+}
+async function waResimIndir() {
+  const r = WA.r, b = await WA.resimP, a = document.createElement("a");
+  a.href = URL.createObjectURL(b); const asci = r.ad.replace(/[çÇğĞıİöÖşŞüÜ]/g, c => ({"ç": "c", "Ç": "C", "ğ": "g", "Ğ": "G", "ı": "i", "İ": "I", "ö": "o", "Ö": "O", "ş": "s", "Ş": "S", "ü": "u", "Ü": "U"}[c])).replace(/[^A-Za-z0-9]+/g, "_");
+  a.download = `rapor_${asci}_${r.bas}_${r.bit}.png`;  // ASCII ad: bazı tarayıcılar Türkçe karakterli indirme adını bozar
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function waKopyaSonucu(p) {  // pano sonucu: başarı -> yönerge; başarısızlık -> indir + açık uyarı (hata yutulmaz)
+  const s = await p;
+  if (s.ok) return waBilgi("ok", "Rapor resmi panoya kopyalandı — WhatsApp'ta sohbete Ctrl+V yapın, sonra Gönder");
+  try { await waResimIndir(); } catch (e) { return waBilgi("uyari", "Resim oluşturulamadı: " + e.message); }
+  waBilgi("uyari", "Bu bilgisayarda panoya kopyalanamadı; indirilen resmi sohbete sürükleyin.", "Neden: " + s.neden);
+}
+function waMetinGoster() {
+  if (!WA || !WA.r) return;
+  const r = WA.r, mod = waMod(), anahtar = WA.k + "|" + r.bas + "|" + r.bit + "|" + mod;
+  if (!(anahtar in WA.metin)) WA.metin[anahtar] = mod === "resim" ? r.kisa : r.metin;
+  WA.anahtar = anahtar; $("#wa-metin").value = WA.metin[anahtar];
+  $("#wa-metin-et").textContent = mod === "resim" ? "WhatsApp'ta açılacak kısa mesaj (düzenleyebilirsiniz):" : "Mesaj metni (göndermeden önce düzenleyebilirsiniz):";
+}
+function waModDugme() {
+  const resim = waMod() === "resim";
+  $("#wa-onizleme-kap").classList.toggle("gizli", !resim); $("#wa-resim-indir").classList.toggle("gizli", !resim); $("#wa-resim-kopya").classList.toggle("gizli", !resim);
+  $("#wa-kopyala").classList.toggle("gizli", resim); $("#wa-metin").classList.toggle("kisa", resim);
+}
 async function waGoster() {
   const bu = ++WA.uret;
-  waListeCiz();
+  waListeCiz(); waBilgi(null);
   if (WA.bitti) {
     const a = Object.values(WA.durum).filter(x => x === "acildi").length, t = WA.kisiler.length - WA.sira.length;
     $("#wa-kisi").innerHTML = `<b>Bitti:</b> ${a} kişi için WhatsApp'ta açıldı, ${WA.sira.length - a} kişi atlandı${t ? `, ${t} kişide telefon yok` : ""}.`;
-    $("#wa-metin").value = ""; $("#wa-metin").classList.add("gizli"); $("#wa-uyari").textContent = "";
-    ["wa-ac", "wa-kopyala", "wa-atla", "wa-sonraki"].forEach(i => $("#" + i).classList.add("gizli"));
+    $("#wa-metin").value = ""; $("#wa-uyari").textContent = ""; $("#wa-metin-et").textContent = "";
+    ["wa-metin", "wa-onizleme-kap"].forEach(i => $("#" + i).classList.add("gizli"));
+    ["wa-ac", "wa-kopyala", "wa-atla", "wa-sonraki", "wa-resim-indir", "wa-resim-kopya"].forEach(i => $("#" + i).classList.add("gizli"));
     return;
   }
   $("#wa-metin").classList.remove("gizli");
-  $("#wa-ac").classList.remove("gizli"); $("#wa-kopyala").classList.remove("gizli");
+  $("#wa-ac").classList.remove("gizli"); waModDugme();
   $("#wa-atla").classList.toggle("gizli", !WA.toplu); $("#wa-sonraki").classList.toggle("gizli", !WA.toplu);
   const k = WA.sira[WA.i], don = waDonem();
-  WA.tel = ""; WA.k = k;
+  WA.tel = ""; WA.k = k; WA.r = null; WA.resimP = null;
   if (!don) { $("#wa-metin").value = ""; $("#wa-uyari").textContent = "Dönem seçin."; waDugme(); return; }
   $("#wa-uyari").textContent = "Mesaj hazırlanıyor…";
   let r;
   try { r = await api(`/api/whatsapp/mesaj?kisi_no=${k}&bas=${don[0]}&bit=${don[1]}`); }
-  catch (e) { if (bu === WA.uret) { $("#wa-metin").value = ""; $("#wa-uyari").textContent = e.message; waDugme(); } return; }
+  catch (e) { if (bu === WA.uret) { $("#wa-metin").value = ""; $("#wa-uyari").textContent = e.message; $("#wa-onizleme").removeAttribute("src"); waDugme(); } return; }
   if (bu !== WA.uret) return;  // bayat yanıt
   WA.tel = r.telefon; WA.r = r;
-  const anahtar = k + "|" + r.bas + "|" + r.bit;
-  if (!(anahtar in WA.metin)) WA.metin[anahtar] = r.metin;
-  WA.anahtar = anahtar;
-  $("#wa-metin").value = WA.metin[anahtar];
+  WA.resimP = waResimBlob(r); WA.resimP.then(b => { if (bu === WA.uret) { const eski = $("#wa-onizleme").src; $("#wa-onizleme").src = URL.createObjectURL(b); if (eski.startsWith("blob:")) URL.revokeObjectURL(eski); } }, e => { if (bu === WA.uret) $("#wa-uyari").textContent = "Resim oluşturulamadı: " + e.message; });
+  waMetinGoster();
   $("#wa-uyari").innerHTML = r.uyari.filter(u => !u.startsWith("Bu kişi için telefon")).map(esc).join("<br>");
   $("#wa-kisi").innerHTML = `<b>${esc(r.ad)}</b>` + (r.telefon ? `<span>${WA_IK}${esc(telGoster(r.telefon))}</span>` :
       `<span class="kirmizi-y">Telefon girilmemiş</span> <button class="d kucuk" id="wa-tel-ekle">Telefon ekle</button>`) +
@@ -2207,24 +2314,30 @@ async function waGoster() {
   const te = $("#wa-tel-ekle"); if (te) te.onclick = () => waTelefonEkle(k);
   waDugme();
 }
-function waDugme() { $("#wa-ac").disabled = !WA.tel; $("#wa-ac").title = WA.tel ? "" : "Telefon girilmemiş (metni kopyalayabilirsiniz)"; }
+function waDugme() { $("#wa-ac").disabled = !WA.tel; $("#wa-ac").title = WA.tel ? "" : "Telefon girilmemiş (resmi/metni kopyalayabilirsiniz)"; }
 async function waTelefonEkle(k) {
   const p = (await api("/api/personel_liste?silinenler=1")).find(x => x.kisi_no === +k);
   if (!p) return;
   pdAc({mod: "duzenle", p, sonra: async () => { WA.yenile = true; try { WA.bil[k] = (await api("/api/personel_liste?silinenler=1")).find(x => x.kisi_no === +k) || WA.bil[k]; } catch (e) {} await waGoster(); await waTelYukle(); }});
 }
 $("#wa-metin").addEventListener("input", () => { if (WA && WA.anahtar) WA.metin[WA.anahtar] = $("#wa-metin").value; });
+document.querySelectorAll('input[name="wa-sek"]').forEach(r => r.addEventListener("change", () => { try { localStorage.setItem("wa_sek", waMod()); } catch (e) {} waBilgi(null); waModDugme(); waMetinGoster(); }));
 ["wa-tur"].forEach(i => $("#" + i).addEventListener("change", () => { waDonemAlanlari(); if (WA) waGoster(); }));
 ["wa-gun", "wa-hafta", "wa-ay", "wa-bas", "wa-bit"].forEach(i => $("#" + i).addEventListener("change", () => { if (WA) waGoster(); }));
 $("#wa-ac").onclick = () => {
-  if (!WA || !WA.tel) return;
+  if (!WA || !WA.tel || !WA.r) return;
+  const resim = waMod() === "resim";
+  const kopya = resim ? waResimKopyala(WA.resimP) : null;  // ÖNCE (kullanıcı hareketi içinde, blob Promise ile), sonra pencere
   const metin = $("#wa-metin").value, url = waUrl(WA.yontem, WA.tel, metin);
   window.open(url, WA.yontem === "masaustu" ? "_self" : "fabe_whatsapp");  // aynı adlı pencere: her seferinde yeni sekme birikmez
   const k = WA.k, r = WA.r; WA.durum[k] = "acildi"; WA.yenile = true; waListeCiz();
+  if (kopya) waKopyaSonucu(kopya);
   postJ("/api/ayar/whatsapp_acildi", {kisi_no: k, bas: r.bas, bit: r.bit}).then(x => { if (WA && WA.k === k) { WA.r.son = x.son; $("#wa-kisi").querySelector(".soluk") ? $("#wa-kisi").querySelector(".soluk").textContent = `Son açılma: ${waZaman(x.son.zaman)} · ${waDonemYazi(x.son.bas, x.son.bit)}` : $("#wa-kisi").insertAdjacentHTML("beforeend", `<span class="soluk">Son açılma: ${esc(waZaman(x.son.zaman))} · ${esc(waDonemYazi(x.son.bas, x.son.bit))}</span>`); }
     waTelYukle(); }).catch(e => toast("Açıldı kaydı yazılamadı: " + e.message));
   if (WA.toplu) toast(`${(WA.bil[k] || {}).ad || k} için WhatsApp'ta açıldı`);
 };
+$("#wa-resim-kopya").onclick = () => { if (WA && WA.resimP) waKopyaSonucu(waResimKopyala(WA.resimP)); };
+$("#wa-resim-indir").onclick = async () => { if (!WA || !WA.resimP) return; try { await waResimIndir(); waBilgi("ok", "Resim indirildi."); } catch (e) { waBilgi("uyari", "Resim indirilemedi: " + e.message); } };
 $("#wa-kopyala").onclick = async () => {
   const t = $("#wa-metin");
   try { if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(t.value); else throw 0; }
@@ -2243,12 +2356,12 @@ async function waAyarYukle() {
   $("#wa-a-kaydet").closest(".kart").style.display = KUL && KUL.rol !== "yonetici" ? "none" : "";  // izleyici: ayar kartı görünmez
   try {
     const a = await api("/api/ayar"), w = a.whatsapp || {};
-    $("#wa-a-ad").value = w.isletme_adi || ""; $("#wa-a-alt").value = w.alt_bilgi || ""; $("#wa-a-yontem").value = w.yontem || "web";
+    $("#wa-a-ad").value = w.isletme_adi || ""; $("#wa-a-alt").value = w.alt_bilgi || ""; $("#wa-a-yontem").value = w.yontem || "web"; $("#wa-a-sablon").value = w.sablon || "";
     $("#wa-a-kapali").classList.toggle("gizli", oz("whatsapp"));
   } catch (e) {}
 }
 $("#wa-a-kaydet").onclick = async () => {
-  try { await postJ("/api/ayar/whatsapp_ayar", {isletme_adi: $("#wa-a-ad").value, alt_bilgi: $("#wa-a-alt").value, yontem: $("#wa-a-yontem").value}); toast("WhatsApp ayarları kaydedildi"); } catch (e) { alert(e.message); }
+  try { await postJ("/api/ayar/whatsapp_ayar", {isletme_adi: $("#wa-a-ad").value, alt_bilgi: $("#wa-a-alt").value, yontem: $("#wa-a-yontem").value, sablon: $("#wa-a-sablon").value}); toast("WhatsApp ayarları kaydedildi"); } catch (e) { alert(e.message); }
 };
 
 // ---- kategoriye personel ekle / çıkar penceresi

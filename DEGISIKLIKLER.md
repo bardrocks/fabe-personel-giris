@@ -3,6 +3,14 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.16.0
+**WhatsApp: rapor resmi + süre kaldırıldı**
+- **Resim yöntemi (varsayılan)**: WhatsApp'ta aç'a basınca raporun temiz, beyaz zeminli **resmi panoya kopyalanır** ve sohbet kısa bir mesajla açılır ("Merhaba AD, DÖNEM giriş-çıkış bilginiz aşağıdadır. – Fabe"); sohbete **Ctrl+V** yapıp Gönder'e basarsınız. Pencerede resmin önizlemesi, **Resmi kopyala** ve **Resmi indir** düğmeleri vardır. Toplu gönderimde her kişi için kendi resmi kopyalanır.
+- **Pano çalışmazsa** (panele `http://192.168...` adresinden girildiyse ya da tarayıcı izin vermezse) resim otomatik **indirilir** ve "Bu bilgisayarda panoya kopyalanamadı; indirilen resmi sohbete sürükleyin" uyarısı nedeniyle birlikte gösterilir. Panoya yazma yalnız `localhost` / `127.0.0.1` ya da https üzerinde çalışır; KASA 1'deki masaüstü simgesi `localhost` açar.
+- **Metin yöntemi** pencerede küçük seçimle (Resim | Metin) durur. Kısa mesaj şablonu Ayarlar > Bildirimler > WhatsApp'tan değiştirilir (`{ad} {donem} {isletme}`).
+- **Süreler kaldırıldı**: WhatsApp metninde ve resimde günlük süre ("9 sa 12 dk") ile toplam çalışma süresi yoktur; geç / erken çıkış dakikaları, GELMEDİ / İZİNLİ / KAPALI / ÇIKIŞ YOK / GİRİŞ YOK ve özet sayıları kalır. Panelin kendi ekranlarında süre aynen durur.
+- Resimde telefon numarası ve başka personelin bilgisi bulunmaz. Veritabanı değişmedi.
+
 ## 1.15.0
 **WhatsApp ile giriş-çıkış bilgisi gönderme**: personele günlük / haftalık / aylık özetini WhatsApp'ta hazır mesaj olarak açın.
 - **Nasıl çalışır**: Kişi sayfasındaki **WhatsApp'a gönder** düğmesi (ya da Personel sayfasında kişileri seçip **WhatsApp gönder**) bir pencere açar: dönemi seçin (günlük / haftalık / aylık / özel aralık, en çok 31 gün), mesajı önizleyin, isterseniz düzenleyin, **WhatsApp'ta aç**'a basın. Mesaj WhatsApp Web'de (ya da Ayarlar'dan seçerseniz masaüstü uygulamasında) hazır yazılı açılır; **Gönder**'e siz basarsınız. Meta/WhatsApp API'si yoktur, panel dışarıya hiçbir istek yapmaz. **Metni kopyala** düğmesi her zaman çalışır.
