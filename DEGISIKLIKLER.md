@@ -3,6 +3,11 @@
 Sürüm numarası `panel.py` içindeki `SURUM` değeridir; panelde sol menünün altında ve Sistem sayfasında görünür.
 Yeni sürüm ilk açıldığında veritabanı, güncellenmeden önce `data\yedekler` klasörüne otomatik yedeklenir.
 
+## 1.16.2
+- **İzinler: aya / yıla taşan izin artık bölünmüyor.** Örn. 28.12.2026 – 15.01.2027 yıllık izin hem Aralık'ta hem Ocak'ta tek satır olarak, tam tarih aralığı ve toplam gün sayısıyla (15) görünür; önceden her ay yalnız o aya düşen kısmı (4 / 11 gün) gösteriliyordu. Kişi sayfasındaki izinler de aynı.
+- Bu satırdaki **Sil** artık iznin tamamını siler (önceden yalnız görünen ayın günlerini silip diğer ayın parçasını bırakıyordu).
+- Kayıtlı izin verisi değişmedi; yalnız listeleme düzeltildi.
+
 ## 1.16.1
 - Personel telefonunda yurt dışı numaralar (ülke koduyla, ör. +7 705…, +380…) kabul edilir.
 

@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from xml.sax.saxutils import escape
 
-SURUM = "1.16.1"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
+SURUM = "1.16.2"  # her yeni ozellikte artirilir; degisiklikler DEGISIKLIKLER.md'de
 KOK = os.path.dirname(os.path.abspath(__file__))
 WIN = os.name == "nt"
 ENGOPER_KLASOR = r"C:\EnGoPer"
@@ -1611,10 +1611,13 @@ def personel_detay(kisi, bas, bit):
 
 # ----------------------------------------------------------------- izinler
 def izin_listesi(bas, bit, kisi=None):
-    """Ayni seferde girilen gunler (grup) tek satirda: {grup, kisi, bas_tarih, bit_tarih, gun, ...}"""
+    """Ayni seferde girilen gunler (grup) tek satirda: {grup, kisi, bas_tarih, bit_tarih, gun, ...}
+    Araliga degen bir grubun TUM gunleri gelir (ay/yil tasan izin kirpilmaz; Sil butun grubu siler)."""
     if not ozellik("izin"):
         return []
-    q, a = "SELECT * FROM izin WHERE tarih >= ? AND tarih <= ?", [bas, bit]
+    q = ("SELECT * FROM izin WHERE ((tarih >= ? AND tarih <= ?) OR grup IN "
+         "(SELECT grup FROM izin WHERE grup IS NOT NULL AND tarih >= ? AND tarih <= ?))")
+    a = [bas, bit, bas, bit]
     if kisi:
         q += " AND kisi_no = ?"
         a.append(int(kisi))
